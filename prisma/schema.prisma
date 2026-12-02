@@ -1,0 +1,456 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  // Must stay under src/: a root-level app/ folder makes Next.js ignore src/app.
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  DEALER
+  QC_HEAD
+}
+
+/// Level for STAFF users, highest first. Each level reports to the one above:
+/// NSM (top) > RSM > ASM > SM. Order matters: lib/permissions.ts ranks by it.
+enum StaffLevel {
+  NSM
+  RSM
+  ASM
+  SM
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  DEACTIVATED
+}
+
+enum AuthTokenType {
+  INVITE
+  RESET
+}
+
+enum DealerType {
+  DOMESTIC
+  INTERNATIONAL
+}
+
+enum PaymentTerms {
+  CREDIT
+  ADVANCE
+}
+
+enum DealerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum Designation {
+  PRODUCTION_HEAD
+  DIRECTOR
+  PLANT_HEAD
+  QC
+  PURCHASE
+  FINANCE
+  OTHER
+}
+
+enum ChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DealerDocumentType {
+  NDA
+  OTHER
+}
+
+/// Dealer master. Never deleted: set status INACTIVE instead.
+/// Cross-field rules (credit terms, GSTIN/state) live in modules/dealers/schema.ts, with DB checks in the migration.
+model Dealer {
+  id                String             @id @default(cuid())
+  /// OMC-0001 sequence (modules/dealers/code.ts); ADMIN may override.
+  dealerCode      String             @unique
+  name              String
+  type              DealerType
+  /// Postgres unique allows many NULLs, so this is "unique when present".
+  gstin             String?            @unique
+  pan               String?
+  addressLine1      String
+  addressLine2      String?
+  city              String
+  state             String
+  country           String
+  postalCode        String
+  paymentTerms      PaymentTerms
+  creditLimit       Decimal?           @db.Decimal(14, 2)
+  creditDays        Int?
+  remarks           String?
+  assignedStaffId   String
+  assignedStaff     User               @relation("AssignedStaff", fields: [assignedStaffId], references: [id])
+  status            DealerStatus     @default(ACTIVE)
+  deactivatedReason String?
+  createdById       String
+  createdBy         User               @relation("DealerCreatedBy", fields: [createdById], references: [id])
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  users             User[]             @relation("PortalUsers")
+  contacts          DealerContact[]
+  documents         DealerDocument[]
+  pendingChanges    PendingChange[]
+  projects          Project[]
+
+  @@index([assignedStaffId])
+  @@index([status])
+}
+
+model DealerContact {
+  id               String      @id @default(cuid())
+  dealerId       String
+  dealer         Dealer    @relation(fields: [dealerId], references: [id])
+  name             String
+  designation      Designation
+  designationOther String?
+  /// E.164, e.g. +919876543210.
+  phone            String
+  /// Stored lowercase.
+  email            String
+  /// 1 = first. Active contacts hold 1..n; inactive ones follow.
+  priority         Int
+  isDecisionMaker  Boolean     @default(false)
+  portalUserId     String?     @unique
+  portalUser       User?       @relation(fields: [portalUserId], references: [id])
+  isActive         Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  signatories      Signatory[]
+
+  @@unique([dealerId, priority])
+  @@unique([dealerId, email])
+}
+
+model UploadedFile {
+  id            String             @id @default(cuid())
+  /// Key inside the storage backend (lib/storage.ts).
+  storageKey    String             @unique
+  originalName  String
+  mimeType      String
+  size          Int
+  uploadedById  String
+  uploadedBy    User               @relation(fields: [uploadedById], references: [id])
+  createdAt     DateTime           @default(now())
+  dealerDocs  DealerDocument[]
+  /// Set for attachments of a request form; a draft may only reference its own request's files.
+  requestFormId String?
+  /// Request attachment field, including files staged before the first save.
+  requestAttachmentKind String?
+  requestForm   RequestForm?       @relation(fields: [requestFormId], references: [id])
+
+  @@index([requestFormId])
+}
+
+model DealerDocument {
+  id           String               @id @default(cuid())
+  dealerId   String
+  dealer     Dealer             @relation(fields: [dealerId], references: [id])
+  type         DealerDocumentType
+  title        String
+  fileId       String
+  file         UploadedFile         @relation(fields: [fileId], references: [id])
+  signedOn     DateTime?            @db.Date
+  validUntil   DateTime?            @db.Date
+  uploadedById String
+  uploadedBy   User                 @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime             @default(now())
+
+  @@index([dealerId])
+}
+
+/// A requested edit that is applied only once approved. changes = { field: { from, to } }.
+model PendingChange {
+  id            String       @id @default(cuid())
+  /// "Dealer" | "DealerContact" | "RequestRevision"
+  entity        String
+  entityId      String
+  /// The dealer the change belongs to (denormalised so approvers' scope is one filter).
+  dealerId    String
+  dealer      Dealer     @relation(fields: [dealerId], references: [id])
+  requestedById String
+  requestedBy   User         @relation("ChangeRequestedBy", fields: [requestedById], references: [id])
+  changes       Json
+  status        ChangeStatus @default(PENDING)
+  reviewedById  String?
+  reviewedBy    User?        @relation("ChangeReviewedBy", fields: [reviewedById], references: [id])
+  reviewNote    String?
+  createdAt     DateTime     @default(now())
+  reviewedAt    DateTime?
+
+  @@index([status, dealerId])
+}
+
+/// In-app notification. Email delivery comes later.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String?
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model User {
+  id                String             @id @default(cuid())
+  /// Always stored lowercase (normalised in app code).
+  username          String             @unique
+  /// Always stored lowercase (normalised in app code).
+  email             String             @unique
+  name              String
+  /// Null until the invite link is used.
+  passwordHash      String?
+  role              Role
+  /// Set if and only if role = STAFF (DB check constraint).
+  staffLevel        StaffLevel?
+  /// Staff only; the manager is exactly one level up, NSM has none (src/modules/staff/schema.ts).
+  reportsToId       String?
+  reportsTo         User?              @relation("StaffReports", fields: [reportsToId], references: [id], onDelete: SetNull)
+  directReports     User[]             @relation("StaffReports")
+  status            UserStatus         @default(INVITED)
+  city              String?
+  state             String?
+  gender            Gender?
+  /// Set if and only if role = DEALER (DB check constraint).
+  dealerId        String?
+  dealer          Dealer?          @relation("PortalUsers", fields: [dealerId], references: [id])
+  /// Increment to invalidate every existing session for this user.
+  sessionVersion    Int                @default(0)
+  failedLoginCount  Int                @default(0)
+  lockedUntil       DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  authTokens        AuthToken[]
+  auditLogs         AuditLog[]
+  assignedDealers Dealer[]         @relation("AssignedStaff")
+  createdDealers  Dealer[]         @relation("DealerCreatedBy")
+  portalContact     DealerContact?
+  uploadedFiles     UploadedFile[]
+  uploadedDocuments DealerDocument[]
+  requestedChanges  PendingChange[]    @relation("ChangeRequestedBy")
+  reviewedChanges   PendingChange[]    @relation("ChangeReviewedBy")
+  notifications     Notification[]
+  createdProjects   Project[]          @relation("ProjectCreatedBy")
+  createdRevisions  RequestRevision[]  @relation("RevisionCreatedBy")
+  approvedRevisions RequestRevision[]  @relation("RevisionApprovedBy")
+  rejectedRevisions RequestRevision[]  @relation("RevisionRejectedBy")
+  customOptions     CustomOption[]
+
+  @@index([dealerId])
+  @@index([reportsToId])
+}
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      AuthTokenType
+  /// SHA-256 of the raw token; the raw value only ever exists in the emailed link.
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([userId, type])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([entity, entityId])
+}
+
+// ─── Validation projects & request form ──────────────────────────────────────
+
+enum ProjectStage {
+  REQUEST
+  QUOTED
+  PO_RECEIVED
+  PROTOCOL_APPROVED
+  DRUG_RECEIVED
+  IN_VALIDATION
+  CLOSURE_SIGNED
+  LOCKED
+  CANCELLED
+}
+
+enum RequestStatus {
+  DRAFT
+  SUBMITTED
+  AWAITING_SIGNATURES
+  SIGNED
+  REVISION_PENDING_APPROVAL
+  CANCELLED
+}
+
+/// A validation project: the parent record later stages (protocol, drug receipt, validation, closure) attach to.
+/// Never deleted: cancel it instead (stage CANCELLED).
+model Project {
+  id              String       @id @default(cuid())
+  /// OFV-0001 sequence (modules/request-form/numbering.ts).
+  number          String       @unique
+  dealerId      String
+  dealer        Dealer     @relation(fields: [dealerId], references: [id])
+  stage           ProjectStage @default(REQUEST)
+  cancelledReason String?
+  createdById     String
+  createdBy       User         @relation("ProjectCreatedBy", fields: [createdById], references: [id])
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  /// Denormalised from the current request revision (or the first draft) for search, lists and dashboards.
+  testProductName String?
+  filterType      String?
+  membraneType    String?
+  studies         String[]
+  requestForm     RequestForm?
+
+  @@index([dealerId])
+  @@index([stage])
+}
+
+/// The project's request form (one per project). Its content lives in revisions.
+model RequestForm {
+  id                String            @id @default(cuid())
+  projectId         String            @unique
+  project           Project           @relation(fields: [projectId], references: [id])
+  status            RequestStatus     @default(DRAFT)
+  /// The revision in effect (being signed or signed). Null until R0 is submitted. A newer draft or
+  /// pending revision may exist alongside it.
+  currentRevisionId String?           @unique
+  currentRevision   RequestRevision?  @relation("CurrentRevision", fields: [currentRevisionId], references: [id])
+  submittedAt       DateTime?
+  signedAt          DateTime?
+  revisions         RequestRevision[] @relation("Revisions")
+  files             UploadedFile[]
+}
+
+/// One version of the form. Editable while submittedAt is null, immutable after.
+/// data is the full form snapshot, validated by modules/request-form/schema.ts.
+model RequestRevision {
+  id            String       @id @default(cuid())
+  requestFormId String
+  requestForm   RequestForm  @relation("Revisions", fields: [requestFormId], references: [id])
+  currentOf     RequestForm? @relation("CurrentRevision")
+  /// 0 for the original, then 1, 2, …
+  revisionNo    Int
+  schemaVersion Int
+  data          Json
+  /// Why it was revised. Required from revision 1 on.
+  reason        String?
+  createdById   String
+  createdBy     User         @relation("RevisionCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  submittedAt   DateTime?
+  /// Dealer revisions only: the staff member (or admin) who approved or rejected it.
+  approvedById  String?
+  approvedBy    User?        @relation("RevisionApprovedBy", fields: [approvedById], references: [id])
+  approvedAt    DateTime?
+  rejectedById  String?
+  rejectedBy    User?        @relation("RevisionRejectedBy", fields: [rejectedById], references: [id])
+  rejectedAt    DateTime?
+  rejectionNote String?
+  signatories   Signatory[]
+
+  @@unique([requestFormId, revisionNo])
+}
+
+/// A dealer signatory of one revision. Signs by emailed link + OTP.
+model Signatory {
+  id                String           @id @default(cuid())
+  requestRevisionId String
+  requestRevision   RequestRevision  @relation(fields: [requestRevisionId], references: [id])
+  /// 1-based position on the form.
+  order             Int
+  name              String
+  designation       String
+  /// Stored lowercase.
+  email             String
+  contactId         String?
+  contact           DealerContact? @relation(fields: [contactId], references: [id])
+  /// Set when the signatory verified the emailed OTP: this is the signature.
+  otpVerifiedAt     DateTime?
+  signedIp          String?
+  signedUserAgent   String?
+  tokens            SignToken[]
+  otps              Otp[]
+
+  @@unique([requestRevisionId, order])
+}
+
+model SignToken {
+  id          String    @id @default(cuid())
+  signatoryId String
+  signatory   Signatory @relation(fields: [signatoryId], references: [id])
+  /// SHA-256 of the raw token; the raw value only exists in the emailed link.
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([signatoryId])
+}
+
+model Otp {
+  id          String    @id @default(cuid())
+  signatoryId String
+  signatory   Signatory @relation(fields: [signatoryId], references: [id])
+  /// HMAC of the 6-digit code; never stored in clear.
+  codeHash    String
+  expiresAt   DateTime
+  attempts    Int       @default(0)
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([signatoryId, createdAt])
+}
+
+/// User-added choices for form lists (e.g. a new membrane type), visible to everyone once added.
+model CustomOption {
+  id          String   @id @default(cuid())
+  /// "membraneType"
+  field       String
+  value       String
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@unique([field, value])
+}

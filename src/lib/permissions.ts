@@ -1,0 +1,110 @@
+// Role model. Pure module (no DB), safe to import from client components.
+import type { Role, StaffLevel } from "../generated/prisma/enums";
+
+export type { Role, StaffLevel };
+
+export const ROLES = ["ADMIN", "STAFF", "DEALER", "QC_HEAD"] as const satisfies readonly Role[];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  ADMIN: "Admin",
+  STAFF: "Staff",
+  DEALER: "Dealer",
+  QC_HEAD: "QC Head",
+};
+
+/** "Staff · NSM", "QC Head", … for the user menu. */
+export function roleLabel(role: Role, staffLevel: StaffLevel | null): string {
+  return role === "STAFF" && staffLevel ? `${ROLE_LABELS.STAFF} · ${STAFF_LEVEL_LABELS[staffLevel]}` : ROLE_LABELS[role];
+}
+
+export type AppModule =
+  | "dashboard"
+  | "projects"
+  | "dealers"
+  | "staff"
+  | "accounts"
+  | "approvals"
+  | "reports"
+  | "notifications";
+
+// Which modules each role can open. Drives navigation now; route guards should use canAccess() too.
+const MODULE_ACCESS: Record<AppModule, readonly Role[]> = {
+  dashboard: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
+  projects: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
+  dealers: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"], // = PERMISSIONS.dealerMaster view
+  staff: ["ADMIN"],
+  accounts: ["ADMIN", "STAFF"],
+  approvals: ["ADMIN", "STAFF", "QC_HEAD"],
+  reports: ["ADMIN", "STAFF", "QC_HEAD"],
+  notifications: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
+};
+
+export const canAccess = (role: Role, module: AppModule): boolean => MODULE_ACCESS[module].includes(role);
+
+// Mirrors Validation_Software.xlsx — change only when the sheet changes.
+// "YES" = view + create + edit; "YES (No edit)" = view only. There is deliberately no "delete" action:
+// nothing is ever deleted, records are deactivated instead.
+export type Action = "view" | "create" | "edit" | "approve";
+export type PermissionModule =
+  | "dashboard"
+  | "dealerMaster"
+  | "staffMaster"
+  | "requestForm"
+  | "agreement"
+  | "accounts"
+  | "protocol"
+  | "drugReceipt"
+  | "validationProcess"
+  | "finalClosure"
+  | "reports";
+
+const YES = ["view", "create", "edit"] as const satisfies readonly Action[];
+const VIEW = ["view"] as const satisfies readonly Action[];
+const NONE = [] as const satisfies readonly Action[];
+
+export const PERMISSIONS: Record<PermissionModule, Record<Role, readonly Action[]>> = {
+  //                  ADMIN         STAFF          DEALER        QC_HEAD
+  dashboard:         { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: YES },
+  // approve: "Dealer edits need approval" — staff (within scope) and admins review dealer change requests.
+  dealerMaster:    { ADMIN: [...YES, "approve"], STAFF: [...YES, "approve"], DEALER: VIEW, QC_HEAD: VIEW },
+  staffMaster:       { ADMIN: YES,  STAFF: YES,    DEALER: NONE, QC_HEAD: NONE },
+  requestForm:       { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: YES },
+  agreement:         { ADMIN: YES,  STAFF: VIEW,   DEALER: YES,  QC_HEAD: NONE },
+  accounts:          { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: NONE },
+  protocol:          { ADMIN: VIEW, STAFF: VIEW,   DEALER: YES,  QC_HEAD: YES },
+  drugReceipt:       { ADMIN: VIEW, STAFF: VIEW,   DEALER: VIEW, QC_HEAD: YES },
+  validationProcess: { ADMIN: VIEW, STAFF: VIEW,   DEALER: VIEW, QC_HEAD: YES },
+  finalClosure:      { ADMIN: VIEW, STAFF: VIEW,   DEALER: YES,  QC_HEAD: YES },
+  reports:           { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: YES },
+};
+
+/** Role check only. Data scope (whose records) is lib/scope.ts; server actions must check both. */
+export const can = (user: { role: Role }, module: PermissionModule, action: Action): boolean =>
+  PERMISSIONS[module][user.role].includes(action);
+
+/** Staff levels, highest first. Each level reports to the one directly above it. */
+export const STAFF_LEVELS = ["NSM", "RSM", "ASM", "SM"] as const satisfies readonly StaffLevel[];
+
+export const STAFF_LEVEL_LABELS: Record<StaffLevel, string> = {
+  NSM: "NSM",
+  RSM: "RSM",
+  ASM: "ASM",
+  SM: "SM",
+};
+
+/** 0 = top (NSM). */
+export const staffRank = (r: StaffLevel): number => STAFF_LEVELS.indexOf(r);
+
+/** True if `r` is `min` or higher (e.g. RSM is at least ASM). */
+export const isAtLeast = (r: StaffLevel, min: StaffLevel): boolean => staffRank(r) <= staffRank(min);
+
+/** The level a staff member reports to; null for NSM. */
+export function managerLevelFor(r: StaffLevel): StaffLevel | null {
+  const rank = staffRank(r);
+  return rank === 0 ? null : STAFF_LEVELS[rank - 1];
+}
+
+/** The level that reports to `r`; null for SM. */
+export function directReportLevelFor(r: StaffLevel): StaffLevel | null {
+  return STAFF_LEVELS[staffRank(r) + 1] ?? null;
+}

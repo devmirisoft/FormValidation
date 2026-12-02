@@ -1,0 +1,74 @@
+// Run: npx tsx --test tests/permissions.test.ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { directReportLevelFor, isAtLeast, managerLevelFor, staffRank, type StaffLevel } from "../src/lib/permissions";
+import { userSchema, type ManagerLookup } from "../src/modules/staff/schema";
+
+test("hierarchy order: NSM > RSM > ASM > SM", () => {
+  assert.deepEqual((["SM", "NSM", "ASM", "RSM"] as StaffLevel[]).map(staffRank), [3, 0, 2, 1]);
+  assert.equal(isAtLeast("NSM", "SM"), true);
+  assert.equal(isAtLeast("RSM", "ASM"), true);
+  assert.equal(isAtLeast("ASM", "ASM"), true);
+  assert.equal(isAtLeast("SM", "ASM"), false);
+  assert.equal(managerLevelFor("NSM"), null);
+  assert.equal(managerLevelFor("SM"), "ASM");
+  assert.equal(directReportLevelFor("NSM"), "RSM");
+  assert.equal(directReportLevelFor("SM"), null);
+});
+
+test("user schema enforces staff level, reporting line and dealer link", async () => {
+  const people: Record<string, { role: "STAFF" | "ADMIN"; staffLevel: StaffLevel | null }> = {
+    nsm: { role: "STAFF", staffLevel: "NSM" },
+    rsm: { role: "STAFF", staffLevel: "RSM" },
+    asm: { role: "STAFF", staffLevel: "ASM" },
+    sm: { role: "STAFF", staffLevel: "SM" },
+    admin: { role: "ADMIN", staffLevel: null },
+  };
+  const lookup: ManagerLookup = async (id) => people[id] ?? null;
+  const schema = userSchema(lookup);
+  const base = { name: "Asha Rao", username: " Asha.Rao ", email: " Asha@Example.COM " };
+  const ok = async (input: Record<string, unknown>) => {
+    const r = await schema.safeParseAsync({ ...base, ...input });
+    assert.ok(r.success, JSON.stringify(!r.success && r.error.issues));
+    return r.data;
+  };
+  const bad = async (input: Record<string, unknown>, path: string, msg: RegExp) => {
+    const r = await schema.safeParseAsync({ ...base, ...input });
+    assert.equal(r.success, false, `expected rejection for ${JSON.stringify(input)}`);
+    const issue = r.error?.issues.find((i) => i.path[0] === path);
+    assert.ok(issue, `no issue on ${path}: ${JSON.stringify(r.error?.issues)}`);
+    assert.match(issue.message, msg);
+  };
+
+  const admin = await ok({ role: "ADMIN" });
+  assert.equal(admin.username, "asha.rao"); // trimmed + lowercased
+  assert.equal(admin.email, "asha@example.com");
+  await ok({ role: "QC_HEAD", staffLevel: "", reportsToId: "", dealerId: "" }); // empty form selects
+  await ok({ role: "DEALER", dealerId: "cust_1" });
+  await ok({ role: "STAFF", staffLevel: "NSM" });
+  await ok({ role: "STAFF", staffLevel: "RSM", reportsToId: "nsm" });
+  await ok({ role: "STAFF", staffLevel: "ASM", reportsToId: "rsm" });
+  await ok({ role: "STAFF", staffLevel: "SM", reportsToId: "asm" });
+  await ok({ role: "STAFF", staffLevel: "SM" }); // manager can be assigned later
+
+  // The three "Done when" rejections:
+  await bad({ role: "STAFF" }, "staffLevel", /Choose a staff level/);
+  await bad({ role: "STAFF", staffLevel: "SM", reportsToId: "rsm" }, "reportsToId", /SM reports to an ASM/);
+  await bad({ role: "STAFF", staffLevel: "NSM", reportsToId: "nsm" }, "reportsToId", /NSM is the top/);
+
+  await bad({ role: "STAFF", staffLevel: "ASM", reportsToId: "sm" }, "reportsToId", /ASM reports to an RSM/);
+  await bad({ role: "STAFF", staffLevel: "SM", reportsToId: "admin" }, "reportsToId", /SM reports to an ASM/);
+  await bad({ role: "STAFF", staffLevel: "SM", reportsToId: "ghost" }, "reportsToId", /SM reports to an ASM/);
+  await bad({ id: "rsm", role: "STAFF", staffLevel: "RSM", reportsToId: "rsm" }, "reportsToId", /report to themselves/);
+  await bad({ role: "QC_HEAD", staffLevel: "SM" }, "staffLevel", /Only staff users have a staff level/);
+  await bad({ role: "ADMIN", reportsToId: "nsm" }, "reportsToId", /Only staff users report/);
+  await bad({ role: "DEALER" }, "dealerId", /Choose the dealer company/);
+  await bad({ role: "STAFF", staffLevel: "SM", dealerId: "cust_1" }, "dealerId", /Only dealer users/);
+  await bad({ role: "ADMIN", username: "a b" }, "username", /Use 3–32/);
+
+  // Portal users: username = their own contact email (any length up to 254).
+  const longEmail = `${"q".repeat(40)}@pharma-dealer.example.in`;
+  const portal = await ok({ role: "DEALER", dealerId: "cust_1", username: ` ${longEmail.toUpperCase()} `, email: longEmail });
+  assert.equal(portal.username, longEmail);
+  await bad({ role: "DEALER", dealerId: "cust_1", username: "other@example.com" }, "username", /must match this user's email/);
+});

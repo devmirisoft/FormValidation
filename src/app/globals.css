@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* Design tokens — see ui_design.md §2. Components use these utilities, never raw hex. */
+@theme {
+  /* Brand (Omsons navy) — accent only: primary action, active nav, links, focus */
+  --color-brand-50: #eef4fa;
+  --color-brand-100: #d6e4f1;
+  --color-brand-600: #12508c;
+  --color-brand-700: #0e406f;
+
+  /* Status — always paired with an icon + word */
+  --color-success: #15803d;
+  --color-success-bg: #f0fdf4;
+  --color-warning: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fef2f2;
+
+  /* Charts — validated single-series bar colour; never brand-600 for data marks */
+  --color-chart-1: #1757ac;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+
+  /* Conditional form fields appear with opacity only (ui_design.md §10) */
+  --animate-fade-in: fade-in 150ms ease-out;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* Printed documents (request form print / PDF) */
+@page {
+  size: A4;
+  margin: 14mm 14mm 16mm;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 print:bg-white;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

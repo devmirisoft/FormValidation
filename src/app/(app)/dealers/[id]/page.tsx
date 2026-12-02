@@ -1,0 +1,412 @@
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
+import { notFound, redirect } from "next/navigation";
+import { Clock, FileSignature, FolderKanban, UserRound } from "lucide-react";
+import { Badge } from "@/src/components/ui/Badge";
+import { DataTable } from "@/src/components/ui/DataTable";
+import { EmptyState } from "@/src/components/ui/EmptyState";
+import { InlineMessage } from "@/src/components/ui/InlineMessage";
+import { card, focusRing, sectionHeading } from "@/src/components/ui/styles";
+import type { UserStatus } from "@/src/generated/prisma/enums";
+import { getCurrentUser } from "@/src/lib/auth";
+import { db } from "@/src/lib/db";
+import { can } from "@/src/lib/permissions";
+import { signedUrl } from "@/src/lib/storage";
+import { ActivityList } from "@/src/modules/dealers/components/ActivityList";
+import { PortalAccessButtons } from "@/src/modules/dealers/components/ActionButtons";
+import { ChangeRequestDialog, type ChangeField } from "@/src/modules/dealers/components/ChangeRequestDialog";
+import { DealerHeader } from "@/src/modules/dealers/components/DealerHeader";
+import { staffIdsIn } from "@/src/modules/dealers/components/DiffList";
+import { DocumentsList } from "@/src/modules/dealers/components/DocumentsList";
+import { Loading, PageLoading } from "@/src/modules/dealers/components/Loading";
+import {
+  COUNTRIES,
+  DESIGNATIONS,
+  DESIGNATION_LABELS,
+  INDIAN_STATES,
+  STATUS_LABELS,
+  TERMS_LABELS,
+  TYPE_LABELS,
+  formatINR,
+} from "@/src/modules/dealers/options";
+import {
+  countPendingForDealer,
+  getDealer,
+  getDealerActivity,
+  getDealerDocuments,
+  type DealerDetail,
+} from "@/src/modules/dealers/queries";
+import type { FieldDiff } from "@/src/modules/dealers/schema";
+import { formatDate } from "@/src/modules/dashboard/admin/types";
+
+const TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "contacts", label: "Contacts" },
+  { key: "terms", label: "Business terms" },
+  { key: "documents", label: "Documents" },
+  { key: "agreement", label: "Agreement" },
+  { key: "projects", label: "Projects" },
+  { key: "activity", label: "Activity" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+type User = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+
+export default function Page(props: PageProps<"/dealers/[id]">) {
+  return (
+    <Suspense fallback={<PageLoading label="Loading dealer…" />}>
+      <DealerPage params={props.params} searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+async function DealerPage({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/dealers/[id]">["params"];
+  searchParams: PageProps<"/dealers/[id]">["searchParams"];
+}) {
+  const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?callbackUrl=/dealers/${id}`);
+  if (!can(user, "dealerMaster", "view")) notFound();
+  const dealer = await getDealer(user, id);
+  if (!dealer) notFound(); // missing and out-of-scope look the same
+
+  const isDealer = user.role === "DEALER";
+  const tabs = TABS.filter((t) => !(isDealer && t.key === "activity")); // audit trail is internal
+  const requested = (await searchParams).tab;
+  const tab: TabKey = tabs.find((t) => t.key === requested)?.key ?? "overview";
+  const canEdit = can(user, "dealerMaster", "edit");
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <DealerHeader dealer={dealer} canEdit={canEdit} />
+
+      <nav aria-label="Dealer sections" className="mb-6 overflow-x-auto border-b border-slate-200">
+        <ul className="flex gap-6">
+          {tabs.map((t) => (
+            <li key={t.key}>
+              <Link
+                href={t.key === "overview" ? `/dealers/${id}` : `/dealers/${id}?tab=${t.key}`}
+                aria-current={t.key === tab ? "page" : undefined}
+                className={`-mb-px inline-flex h-10 items-center border-b-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out ${focusRing} ${
+                  t.key === tab ? "border-brand-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {t.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <Suspense key={tab} fallback={<Loading label="Loading…" />}>
+        {tab === "overview" && <Overview dealer={dealer} user={user} />}
+        {tab === "contacts" && <Contacts dealer={dealer} user={user} canEdit={canEdit} />}
+        {tab === "terms" && <Terms dealer={dealer} />}
+        {tab === "documents" && <Documents dealer={dealer} canEdit={canEdit} />}
+        {tab === "agreement" && <ComingSoon icon={FileSignature} what="Agreements" />}
+        {tab === "projects" && <ComingSoon icon={FolderKanban} what="Projects for this dealer" />}
+        {tab === "activity" && <ActivityTab dealerId={dealer.id} />}
+      </Suspense>
+    </div>
+  );
+}
+
+function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={`${card} p-5`}>
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <h2 className={sectionHeading}>{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Facts({ items }: { items: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-sm text-slate-500">{label}</dt>
+          <dd className="mt-0.5 text-sm break-words text-slate-900">{value || "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+async function PendingNote({ dealerId }: { dealerId: string }) {
+  const n = await countPendingForDealer(dealerId);
+  if (!n) return null;
+  return (
+    <p className="flex items-center gap-1.5 text-sm text-slate-500">
+      <Clock size={14} strokeWidth={1.75} aria-hidden />
+      <span className="tabular-nums">{n}</span> change {n === 1 ? "request is" : "requests are"} awaiting review.
+    </p>
+  );
+}
+
+function dealerChangeFields(c: DealerDetail): ChangeField[] {
+  const domestic = c.type === "DOMESTIC";
+  const opt = (list: readonly string[]) => list.map((v) => ({ value: v, label: v }));
+  return [
+    { name: "name", label: "Company name", value: c.name },
+    { name: "addressLine1", label: "Address line 1", value: c.addressLine1 },
+    { name: "addressLine2", label: "Address line 2", value: c.addressLine2 ?? "" },
+    { name: "city", label: "City", value: c.city },
+    domestic
+      ? { name: "state", label: "State or union territory", value: c.state, options: opt(INDIAN_STATES.map((s) => s.name)) }
+      : { name: "state", label: "State, province or region", value: c.state },
+    ...(domestic ? [] : [{ name: "country", label: "Country", value: c.country, options: opt(COUNTRIES) }]),
+    { name: "postalCode", label: domestic ? "PIN code" : "Postal code", value: c.postalCode },
+    ...(domestic
+      ? [
+          { name: "gstin", label: "GSTIN", value: c.gstin ?? "", hint: "15 characters; must match the state" },
+          { name: "pan", label: "PAN", value: c.pan ?? "", hint: "Characters 3–12 of the GSTIN" },
+        ]
+      : []),
+  ];
+}
+
+function Overview({ dealer: c, user }: { dealer: DealerDetail; user: User }) {
+  const isDealer = user.role === "DEALER";
+  return (
+    <div className="space-y-4">
+      {isDealer && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Suspense fallback={null}>
+            <PendingNote dealerId={c.id} />
+          </Suspense>
+          <div className="ml-auto">
+            <ChangeRequestDialog entity="Dealer" entityId={c.id} title="Request a change to your company details" fields={dealerChangeFields(c)} />
+          </div>
+        </div>
+      )}
+      {c.status === "INACTIVE" && (
+        <InlineMessage tone="warning">
+          This dealer is inactive{c.deactivatedReason ? `: ${c.deactivatedReason}` : "."}
+        </InlineMessage>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Company details">
+          <Facts
+            items={[
+              ["Name", c.name],
+              ["Dealer code", <span key="c" className="tabular-nums">{c.dealerCode}</span>],
+              ["Type", TYPE_LABELS[c.type]],
+              ["Status", STATUS_LABELS[c.status]],
+              ["Created", <span key="d" className="tabular-nums">{formatDate(c.createdAt)} by {c.createdBy.name}</span>],
+            ]}
+          />
+        </Panel>
+        <Panel title="Address">
+          <Facts
+            items={[
+              ["Address", [c.addressLine1, c.addressLine2].filter(Boolean).join(", ")],
+              ["City", c.city],
+              ["State", c.state],
+              [c.type === "DOMESTIC" ? "PIN code" : "Postal code", <span key="p" className="tabular-nums">{c.postalCode}</span>],
+              ["Country", c.country],
+            ]}
+          />
+        </Panel>
+        {c.type === "DOMESTIC" && (
+          <Panel title="Tax">
+            <Facts
+              items={[
+                ["GSTIN", <span key="g" className="tabular-nums">{c.gstin}</span>],
+                ["PAN", <span key="p" className="tabular-nums">{c.pan}</span>],
+              ]}
+            />
+          </Panel>
+        )}
+        {!isDealer && (
+          <Panel title="Remarks">
+            <p className="text-sm whitespace-pre-line text-slate-700">{c.remarks || "No remarks."}</p>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const PORTAL: Record<UserStatus, { label: string; tone: "success" | "warning" | "neutral" }> = {
+  ACTIVE: { label: "Active", tone: "success" },
+  INVITED: { label: "Invite sent", tone: "warning" },
+  DEACTIVATED: { label: "Revoked", tone: "neutral" },
+};
+
+function Contacts({ dealer: c, user, canEdit }: { dealer: DealerDetail; user: User; canEdit: boolean }) {
+  const isDealer = user.role === "DEALER";
+  const active = c.contacts.filter((x) => x.isActive);
+  const inactive = c.contacts.filter((x) => !x.isActive);
+  type Row = (typeof active)[number];
+  return (
+    <div className="space-y-4">
+      {isDealer && (
+        <Suspense fallback={null}>
+          <PendingNote dealerId={c.id} />
+        </Suspense>
+      )}
+      <DataTable<Row>
+        caption="Contacts in priority order"
+        rows={active}
+        rowKey={(x) => x.id}
+        noun={["active contact", "active contacts"]}
+        empty={<EmptyState icon={UserRound} title="No active contacts" description="Edit the dealer to add one." />}
+        columns={[
+          { key: "priority", header: "Priority", align: "right", cell: (x) => x.priority },
+          {
+            key: "name",
+            header: "Name",
+            cell: (x) => (
+              <span className="inline-flex items-center gap-2">
+                <span className="font-medium text-slate-900">{x.name}</span>
+                {x.isDecisionMaker && <Badge dot={false}>Decision maker</Badge>}
+              </span>
+            ),
+          },
+          {
+            key: "designation",
+            header: "Designation",
+            cell: (x) => (x.designation === "OTHER" ? x.designationOther : DESIGNATION_LABELS[x.designation]),
+          },
+          { key: "phone", header: "Phone", cell: (x) => <span className="tabular-nums">{x.phone}</span> },
+          { key: "email", header: "Email", cell: (x) => x.email },
+          // Logins are Omsons' to manage, so dealers see their "Request a change" column instead.
+          ...(isDealer ? [] : [{
+            key: "portal",
+            header: "Portal access",
+            // Status and its action share a cell, so the table fits without scrolling on desktop.
+            cell: (x: Row) => {
+              const p = x.portalUser ? PORTAL[x.portalUser.status] : null;
+              return (
+                <div className="flex items-center justify-between gap-3">
+                  {p ? <Badge tone={p.tone}>{p.label}</Badge> : <span className="text-slate-500">None</span>}
+                  {canEdit && (
+                    <PortalAccessButtons
+                      contactId={x.id}
+                      name={x.name}
+                      email={x.email}
+                      status={x.portalUser?.status ?? null}
+                      disabledReason={c.status !== "ACTIVE" ? "Dealer is inactive" : undefined}
+                    />
+                  )}
+                </div>
+              );
+            },
+          }]),
+          ...(isDealer
+            ? [
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "right" as const,
+                  cell: (x: Row) => (
+                      <ChangeRequestDialog
+                        entity="DealerContact"
+                        entityId={x.id}
+                        title={`Request a change to ${x.name}`}
+                        buttonLabel="Request a change"
+                        fields={[
+                          { name: "name", label: "Name", value: x.name },
+                          {
+                            name: "designation",
+                            label: "Designation",
+                            value: x.designation,
+                            options: DESIGNATIONS.map((d) => ({ value: d, label: DESIGNATION_LABELS[d] })),
+                          },
+                          { name: "designationOther", label: "Designation (other)", value: x.designationOther ?? "", showWhen: { field: "designation", equals: "OTHER" } },
+                          { name: "phone", label: "Phone", value: x.phone, hint: "With country code, e.g. +91 98765 43210" },
+                          { name: "email", label: "Email", value: x.email },
+                        ]}
+                      />
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+      {!isDealer && inactive.length > 0 && (
+        <Panel title="Inactive contacts">
+          <ul className="space-y-1 text-sm text-slate-500">
+            {inactive.map((x) => (
+              <li key={x.id}>
+                {x.name} · {x.email}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function Terms({ dealer: c }: { dealer: DealerDetail }) {
+  const credit = c.paymentTerms === "CREDIT";
+  return (
+    <div className="max-w-3xl">
+      <Panel title="Business terms">
+        <Facts
+          items={[
+            ["Payment terms", TERMS_LABELS[c.paymentTerms]],
+            ...(credit
+              ? ([
+                  ["Credit limit", <span key="l" className="tabular-nums">{c.creditLimit ? formatINR(c.creditLimit.toString()) : "—"}</span>],
+                  ["Credit period", <span key="d" className="tabular-nums">{c.creditDays} days</span>],
+                ] as [string, ReactNode][])
+              : ([["Credit", "None — payment in advance"]] as [string, ReactNode][])),
+          ]}
+        />
+      </Panel>
+    </div>
+  );
+}
+
+async function Documents({ dealer, canEdit }: { dealer: DealerDetail; canEdit: boolean }) {
+  const docs = await getDealerDocuments(dealer.id);
+  return (
+    <DocumentsList
+      dealerId={dealer.id}
+      canUpload={canEdit}
+      docs={docs.map((d) => ({
+        id: d.id,
+        title: d.title,
+        type: d.type,
+        signedOn: d.signedOn,
+        validUntil: d.validUntil,
+        uploadedBy: d.uploadedBy.name,
+        createdAt: d.createdAt,
+        fileName: d.file.originalName,
+        href: signedUrl(d.file.id),
+      }))}
+    />
+  );
+}
+
+async function ActivityTab({ dealerId }: { dealerId: string }) {
+  const logs = await getDealerActivity(dealerId);
+  const rows = logs.map((l) => ({
+    id: l.id,
+    action: l.action,
+    userName: l.user?.name ?? null,
+    createdAt: l.createdAt,
+    meta: (l.meta && typeof l.meta === "object" && !Array.isArray(l.meta) ? l.meta : {}) as Record<string, unknown>,
+  }));
+  const ids = staffIdsIn(rows.flatMap((r) => (r.meta.changes ? [r.meta.changes as FieldDiff] : [])));
+  const staff = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+  return <ActivityList rows={rows} staffNames={Object.fromEntries(staff.map((s) => [s.id, s.name]))} />;
+}
+
+function ComingSoon({ icon, what }: { icon: typeof Clock; what: string }) {
+  return (
+    <div className={card}>
+      <EmptyState icon={icon} title="Coming soon" description={`${what} will show up here.`} />
+    </div>
+  );
+}

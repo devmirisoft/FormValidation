@@ -1,0 +1,168 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound, redirect } from "next/navigation";
+import { ClipboardList, Download, Flag, History, Pencil, Plus, Printer, SearchX } from "lucide-react";
+import { Badge } from "@/src/components/ui/Badge";
+import { buttonClass } from "@/src/components/ui/Button";
+import { DataTable } from "@/src/components/ui/DataTable";
+import { EmptyState } from "@/src/components/ui/EmptyState";
+import { FilterActions, FilterCell, FiltersProvider, GlobalSearch, type FilterDef } from "@/src/components/ui/TableFilters";
+import { iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
+import { getCurrentUser } from "@/src/lib/auth";
+import { can } from "@/src/lib/permissions";
+import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { formatDate, formatDateTime } from "@/src/modules/dashboard/admin/types";
+import { CancelRequestButton, ReviseButton } from "@/src/modules/request-form/components/RequestActions";
+import { RequestStatusBadge } from "@/src/modules/request-form/components/RevisionHistory";
+import {
+  FILTER_TYPES,
+  FILTER_TYPE_LABELS,
+  PROJECT_STAGES,
+  REQUEST_STATUSES,
+  REQUEST_STATUS_LABELS,
+  revisionLabel,
+  STAGE_LABELS,
+  type FilterType,
+} from "@/src/modules/request-form/options";
+import { PAGE_SIZE, listProjects, parseFilters, type ProjectFilters, type SortKey } from "@/src/modules/request-form/queries";
+
+export default function Page(props: PageProps<"/projects">) {
+  return (
+    <Suspense fallback={<PageLoading label="Loading validation requests…" />}>
+      <ProjectsPage searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+const FILTER_KEYS = ["q", "number", "dealer", "product", "filterType", "status", "stage"] as const;
+
+async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projects">["searchParams"] }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?callbackUrl=/projects");
+  if (!can(user, "requestForm", "view")) notFound();
+
+  const filters = parseFilters(await searchParams);
+  const { rows, total } = await listProjects(user, filters);
+  const canCreate = can(user, "requestForm", "create");
+  const filtered = FILTER_KEYS.some((k) => filters[k] !== "");
+  const hrefFor = (page: number) => `/projects?${query(filters, { page })}`;
+  if (rows.length === 0 && total > 0) redirect(hrefFor(Math.ceil(total / PAGE_SIZE)));
+
+  const defs: Record<Exclude<(typeof FILTER_KEYS)[number], "q">, FilterDef> = {
+    number: { name: "number", label: "Request no." },
+    dealer: { name: "dealer", label: "Dealer" },
+    product: { name: "product", label: "Test product" },
+    filterType: { name: "filterType", label: "Filter type", options: FILTER_TYPES.map((t) => ({ value: t, label: FILTER_TYPE_LABELS[t] })) },
+    status: { name: "status", label: "Status", options: REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABELS[s] })) },
+    stage: { name: "stage", label: "Stage", options: PROJECT_STAGES.map((s) => ({ value: s, label: STAGE_LABELS[s] })) },
+  };
+  const sort = (key: SortKey) => {
+    const dir = filters.sort === key ? filters.dir : null;
+    const next = dir === null ? "asc" : dir === "asc" ? "desc" : "";
+    return { dir: dir || null, href: `/projects?${query(filters, { sort: next ? key : "", dir: next })}` };
+  };
+  const filterOnly = (key: keyof typeof defs) => ({ key, filter: <FilterCell def={defs[key]} /> });
+  const dateCell = (d: Date) => <span className="tabular-nums" title={formatDateTime(d)}>{formatDate(d)}</span>;
+
+  return (
+    <div className="px-4 py-8 sm:px-6">
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className={pageTitle}>Validation requests</h1>
+          <p className={`mt-1 ${pageSubtitle}`}>
+            {user.role === "DEALER"
+              ? "Your company's filter validation requests."
+              : user.role === "STAFF" && user.staffLevel !== "NSM"
+                ? "Requests from dealers assigned to you and your team."
+                : "All filter validation requests."}
+          </p>
+        </div>
+        {canCreate && (
+          <Link href="/fillForm" className={buttonClass("primary")}>
+            <Plus {...iconProps} />
+            New request
+          </Link>
+        )}
+      </div>
+
+      <FiltersProvider basePath="/projects" values={Object.fromEntries(FILTER_KEYS.map((k) => [k, filters[k]]))} keep={{ sort: filters.sort, dir: filters.dir }}>
+        <DataTable
+          caption="Validation requests"
+          toolbar={
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <GlobalSearch name="q" label="Search requests" placeholder="Search request no., dealer or test product" />
+              <FilterActions defs={Object.values(defs)} />
+            </div>
+          }
+          rows={rows}
+          rowKey={(r) => r.id}
+          rowHref={(r) => `/projects/${r.id}/request`}
+          noun={["request", "requests"]}
+          pagination={{ page: filters.page, pageSize: PAGE_SIZE, total, hrefFor }}
+          empty={
+            filtered ? (
+              <EmptyState icon={SearchX} title="No requests match these filters" description="Try a different filter, or clear them." />
+            ) : (
+              <EmptyState
+                icon={ClipboardList}
+                title="No validation requests yet"
+                description={canCreate ? "Start one for a dealer; you can save it as a draft." : "Requests will show up here."}
+                action={canCreate ? <Link href="/fillForm" className={buttonClass("secondary")}>New request</Link> : undefined}
+              />
+            )
+          }
+          columns={[
+            { ...filterOnly("number"), sort: sort("number"), header: "Request no.", cell: (r) => <span className="font-medium text-slate-900 tabular-nums">{r.number}</span> },
+            { ...filterOnly("dealer"), sort: sort("dealer"), header: "Dealer", cell: (r) => r.dealer.name },
+            { ...filterOnly("product"), sort: sort("product"), header: "Test product", cell: (r) => r.testProductName ?? <span className="text-slate-400">Not set</span> },
+            {
+              ...filterOnly("filterType"),
+              header: "Filter type",
+              cell: (r) => (r.filterType && r.filterType in FILTER_TYPE_LABELS ? FILTER_TYPE_LABELS[r.filterType as FilterType] : <span className="text-slate-400">Not set</span>),
+            },
+            { ...filterOnly("status"), header: "Status", cell: (r) => (r.requestForm ? <RequestStatusBadge status={r.requestForm.status} /> : "—") },
+            { ...filterOnly("stage"), header: "Stage", cell: (r) => <Badge dot={false}><Flag {...iconProps} />{STAGE_LABELS[r.stage]}</Badge> },
+            { key: "created", sort: sort("created"), header: "Created", cell: (r) => dateCell(r.createdAt) },
+            { key: "updated", sort: sort("updated"), header: "Last updated", cell: (r) => dateCell(r.updatedAt) },
+            { key: "actions", header: "Actions", cell: (row) => <RequestRowActions row={row} canEdit={can(user, "requestForm", "edit")} dealer={user.role === "DEALER"} /> },
+          ]}
+        />
+      </FiltersProvider>
+    </div>
+  );
+}
+
+type RequestRow = Awaited<ReturnType<typeof listProjects>>["rows"][number];
+
+function RequestRowActions({ row, canEdit, dealer }: { row: RequestRow; canEdit: boolean; dealer: boolean }) {
+  const form = row.requestForm;
+  const latest = form?.revisions[0];
+  if (!form || !latest) return null;
+  const editable = canEdit && row.stage !== "LOCKED" && form.status !== "CANCELLED";
+  const base = `/projects/${row.id}/request`;
+  const revision = form.currentRevision?.revisionNo ?? latest.revisionNo;
+  return (
+    <details className="relative z-10 my-1">
+      <summary className={buttonClass("ghost", "cursor-pointer")} aria-label={`Actions for ${row.number}`}>Actions</summary>
+      <div className="my-2 flex flex-col items-start gap-1">
+        <Link href={base} className={buttonClass("ghost")}>View request</Link>
+        {editable && !latest.submittedAt && <Link href={`/fillForm/${row.id}`} className={buttonClass("ghost")}><Pencil {...iconProps} /> Continue draft</Link>}
+        {editable && latest.submittedAt && form.currentRevision && ["SIGNED", "AWAITING_SIGNATURES"].includes(form.status) && (
+          <ReviseButton projectId={row.id} nextRevision={revisionLabel(latest.revisionNo + 1)} needsApproval={dealer} variant="ghost" />
+        )}
+        <Link href={`${base}/revisions`} className={buttonClass("ghost")}><History {...iconProps} /> View revision history</Link>
+        <Link href={`${base}/print?rev=${revision}`} className={buttonClass("ghost")}><Printer {...iconProps} /> Print</Link>
+        <a href={`/api/projects/${row.id}/request/pdf?rev=${revision}`} className={buttonClass("ghost")}><Download {...iconProps} /> Download PDF</a>
+        {editable && <CancelRequestButton projectId={row.id} number={row.number} />}
+      </div>
+    </details>
+  );
+}
+
+function query(f: ProjectFilters, change: Partial<Pick<ProjectFilters, "sort" | "dir" | "page">>) {
+  const next = { ...f, page: 1, ...change };
+  const p = new URLSearchParams();
+  for (const k of [...FILTER_KEYS, "sort", "dir"] as const) if (next[k]) p.set(k, String(next[k]));
+  if (next.page > 1) p.set("page", String(next.page));
+  return p.toString();
+}
