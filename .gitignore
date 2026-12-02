@@ -33,6 +33,10 @@ Thumbs.db
 /.windsurf/skills/
 /skills-lock.json
 
+# Markdown documentation
+*.[mM][dD]
+![rR][eE][aA][dD][mM][eE].[mM][dD]
+
 # debug
 npm-debug.log*
 yarn-debug.log*
