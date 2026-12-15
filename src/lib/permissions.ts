@@ -35,7 +35,7 @@ const MODULE_ACCESS: Record<AppModule, readonly Role[]> = {
   staff: ["ADMIN"],
   accounts: ["ADMIN", "STAFF"],
   approvals: ["ADMIN", "STAFF", "QC_HEAD"],
-  reports: ["ADMIN", "STAFF", "QC_HEAD"],
+  reports: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
   notifications: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
 };
 
@@ -102,6 +102,16 @@ export const isAtLeast = (r: StaffLevel, min: StaffLevel): boolean => staffRank(
 export function managerLevelFor(r: StaffLevel): StaffLevel | null {
   const rank = staffRank(r);
   return rank === 0 ? null : STAFF_LEVELS[rank - 1];
+}
+
+/**
+ * Who someone reports to: an admin for the QC Head and the NSM, the level directly above for other
+ * staff, no one for admins and dealers. Admin → (QC Head, NSM → RSM → ASM → SM).
+ */
+export function managerFor(role: Role, level: StaffLevel | null): { role: Role; staffLevel: StaffLevel | null } | null {
+  if (role === "QC_HEAD" || (role === "STAFF" && level === "NSM")) return { role: "ADMIN", staffLevel: null };
+  const up = role === "STAFF" && level ? managerLevelFor(level) : null;
+  return up ? { role: "STAFF", staffLevel: up } : null;
 }
 
 /** The level that reports to `r`; null for SM. */

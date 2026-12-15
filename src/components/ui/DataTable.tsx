@@ -14,6 +14,8 @@ export type Column<T> = {
   sort?: { href: string; dir: "asc" | "desc" | null };
   /** Compact control that replaces the title in the header cell (ui_design.md §5). Plain title below md. */
   filter?: ReactNode;
+  /** Totals row content. The row is drawn when any column has one. */
+  footer?: ReactNode;
 };
 
 export type Pagination = {
@@ -45,6 +47,7 @@ type Props<T> = {
 /** ui_design.md §5 table: white card, 44px rows, no stripes, count + pagination bottom right. Server component. */
 export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, toolbar, noun, pagination }: Props<T>) {
   const hasFilters = columns.some((c) => c.filter);
+  const hasFooter = rows.length > 0 && columns.some((c) => c.footer !== undefined);
   return (
     <div className={`${card} overflow-hidden`}>
       {toolbar && <div className="border-b border-slate-200 p-4">{toolbar}</div>}
@@ -117,6 +120,21 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, t
                 );
               })}
             </tbody>
+            {hasFooter && (
+              // Totals: weight 600 and a top rule, never bold (ui_design.md §3).
+              <tfoot className="border-t border-slate-300 font-semibold text-slate-900">
+                <tr className="h-11">
+                  {columns.map((c, i) => {
+                    const align = c.align === "right" ? "text-right tabular-nums" : "text-left";
+                    return i === 0 ? (
+                      <th key={c.key} scope="row" className={`px-4 font-semibold ${align}`}>{c.footer}</th>
+                    ) : (
+                      <td key={c.key} className={`px-4 ${align}`}>{c.footer}</td>
+                    );
+                  })}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       )}

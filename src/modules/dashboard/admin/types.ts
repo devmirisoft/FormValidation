@@ -1,3 +1,5 @@
+import type { BarDatum } from "@/src/components/ui/BarChart";
+
 export const STAGES = [
   "REQUEST",
   "QUOTED",
@@ -55,13 +57,7 @@ export type MoneySummaryData = {
   overdueInvoices: number;
 };
 
-export type BarDatum = {
-  label: string;
-  /** Optional compact axis label (e.g. "Mar" for "Mar 2026"). */
-  shortLabel?: string;
-  value: number;
-  href: string;
-};
+export type { BarDatum };
 
 export type DashboardCharts = {
   byStage: BarDatum[];

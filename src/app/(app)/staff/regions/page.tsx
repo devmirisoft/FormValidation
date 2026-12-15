@@ -1,0 +1,35 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
+import { getCurrentUser } from "@/src/lib/auth";
+import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { RegionsForm } from "@/src/modules/staff/components/RegionsForm";
+import { getRegionMap } from "@/src/modules/staff/queries";
+
+export default function Page() {
+  return (
+    <Suspense fallback={<PageLoading label="Loading regions…" />}>
+      <Regions />
+    </Suspense>
+  );
+}
+
+async function Regions() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?callbackUrl=/staff/regions");
+  if (user.role !== "ADMIN") redirect("/staff"); // admin only, like adding staff
+  const initial = await getRegionMap();
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6">
+      <div className="mb-8">
+        <h1 className={pageTitle}>Regions</h1>
+        <p className={`mt-1 max-w-3xl ${pageSubtitle}`}>
+          Put each state in one region. An RSM covers their whole region, ASMs choose states within it, and reports group
+          dealers by it.
+        </p>
+      </div>
+      <RegionsForm initial={initial} />
+    </div>
+  );
+}

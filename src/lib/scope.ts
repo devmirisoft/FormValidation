@@ -1,4 +1,4 @@
-import type { Prisma, Role, StaffLevel } from "../generated/prisma/client";
+import { Prisma, type Role, type StaffLevel } from "../generated/prisma/client";
 import { getTeamUserIds } from "../modules/staff/queries";
 
 /** The session user fields scoping needs (session.user from lib/auth.ts satisfies this). */
@@ -20,4 +20,14 @@ export async function dealerScopeWhere(user: ScopeUser): Promise<Prisma.DealerWh
   if (user.role === "DEALER") return { id: user.dealerId ?? "" }; // "" matches nothing
   const ids = await getVisibleStaffIds(user);
   return ids ? { assignedStaffId: { in: ids } } : {};
+}
+
+/**
+ * dealerScopeWhere for raw SQL (report aggregates), where the Dealer table is aliased `d`.
+ * Same rule, so keep the two in step.
+ */
+export async function dealerScopeSql(user: ScopeUser): Promise<Prisma.Sql> {
+  if (user.role === "DEALER") return Prisma.sql`d.id = ${user.dealerId ?? ""}`;
+  const ids = await getVisibleStaffIds(user);
+  return ids ? Prisma.sql`d."assignedStaffId" = ANY(${ids}::text[])` : Prisma.sql`TRUE`;
 }

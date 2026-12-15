@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { connection } from "next/server";
+import { BarChart } from "@/src/components/ui/BarChart";
 import { StatTile } from "@/src/components/ui/StatTile";
 import { caption, pageSubtitle, pageTitle, sectionHeading } from "@/src/components/ui/styles";
 import {
@@ -13,7 +14,6 @@ import {
 import { formatDate, formatPercent, periodQuery } from "../types";
 import { ActionQueue } from "./ActionQueue";
 import { ActivityFeed } from "./ActivityFeed";
-import { BarChart } from "./BarChart";
 import { DateRangeFilter, resolveRange } from "./DateRangeFilter";
 import { EtaRiskTable } from "./EtaRiskTable";
 import { MoneySummary } from "./MoneySummary";

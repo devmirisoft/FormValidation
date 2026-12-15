@@ -3,11 +3,20 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChartColumn, Table } from "lucide-react";
-import { buttonClass } from "@/src/components/ui/Button";
-import { EmptyState } from "@/src/components/ui/EmptyState";
-import { card, iconProps, sectionHeading, tableHeadCell, textLink } from "@/src/components/ui/styles";
-import type { BarDatum } from "../types";
+import { buttonClass } from "./Button";
+import { EmptyState } from "./EmptyState";
+import { card, iconProps, sectionHeading, tableHeadCell, textLink } from "./styles";
 
+export type BarDatum = {
+  label: string;
+  /** Optional compact axis label (e.g. "Mar" for "Mar 2026"). */
+  shortLabel?: string;
+  value: number;
+  /** Where the bar leads: the records behind it. */
+  href: string;
+};
+
+/** Single-series bar chart (ui_design.md §7): chart-1 bars, tooltip on every mark, "View as table". */
 type Props = {
   /** Names the single series; there is no legend. */
   title: string;
@@ -65,7 +74,7 @@ export function BarChart({ title, data, orientation, categoryLabel, valueLabel }
             type="button"
             aria-pressed={asTable}
             onClick={() => setAsTable((v) => !v)}
-            className={buttonClass("ghost", "-mr-2")}
+            className={buttonClass("ghost", "-mr-2 print:hidden")}
           >
             {asTable ? <ChartColumn {...iconProps} /> : <Table {...iconProps} />}
             {asTable ? "View as chart" : "View as table"}
@@ -207,9 +216,11 @@ function Plot({ title, data, orientation, valueLabel }: Omit<Props, "categoryLab
         <svg
           width={width}
           height={g.height}
+          // The viewBox lets print (a narrower page) scale the chart down instead of clipping it.
+          viewBox={`0 0 ${width} ${g.height}`}
           role="group"
           aria-label={title}
-          className="block overflow-visible"
+          className="block h-auto max-w-full overflow-visible"
           onKeyDown={(e) => e.key === "Escape" && setActive(null)}
         >
           {/* Gridlines are drawn first; the baseline goes on top of the bars below. */}

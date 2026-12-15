@@ -246,7 +246,8 @@ export function DealerForm({
   );
 }
 
-function Section({ title, description, first, children }: { title: string; description: string; first?: boolean; children: ReactNode }) {
+/** Form section per ui_design.md §5 forms: heading, one-line description, top rule except the first. */
+export function Section({ title, description, first, children }: { title: string; description: string; first?: boolean; children: ReactNode }) {
   return (
     <section className={first ? "" : "mt-8 border-t border-slate-200 pt-8"}>
       <h2 className={sectionHeading}>{title}</h2>

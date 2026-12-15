@@ -18,13 +18,35 @@ enum Role {
   QC_HEAD
 }
 
-/// Level for STAFF users, highest first. Each level reports to the one above:
-/// NSM (top) > RSM > ASM > SM. Order matters: lib/permissions.ts ranks by it.
+/// Level for STAFF users, highest first. Each level reports to the one above, and the NSM to an admin:
+/// Admin > NSM > RSM > ASM > SM. Order matters: lib/permissions.ts ranks by it.
 enum StaffLevel {
   NSM
   RSM
   ASM
   SM
+}
+
+/// Sales regions, in display order. Which states each covers is admin-set (RegionState, /staff/regions).
+enum SalesRegion {
+  NORTH_1
+  NORTH_2
+  SOUTH_1
+  SOUTH_2
+  WEST_1
+  WEST_2
+  EAST
+  ROM
+  CENTRAL
+}
+
+/// The region a state or union territory belongs to: at most one, so regions never overlap.
+/// Drives RSM/ASM/SM territories (modules/staff/territory.ts) and the reports' Region breakdown.
+model RegionState {
+  state  String      @id
+  region SalesRegion
+
+  @@index([region])
 }
 
 enum Gender {
@@ -117,6 +139,10 @@ model Dealer {
 
   @@index([assignedStaffId])
   @@index([status])
+  // Report breakdowns (modules/reports).
+  @@index([state])
+  @@index([city])
+  @@index([type])
 }
 
 model DealerContact {
@@ -229,7 +255,7 @@ model User {
   role              Role
   /// Set if and only if role = STAFF (DB check constraint).
   staffLevel        StaffLevel?
-  /// Staff only; the manager is exactly one level up, NSM has none (src/modules/staff/schema.ts).
+  /// Staff and the QC Head only: the QC Head and NSM report to an admin, other staff to the level above (permissions.ts managerFor).
   reportsToId       String?
   reportsTo         User?              @relation("StaffReports", fields: [reportsToId], references: [id], onDelete: SetNull)
   directReports     User[]             @relation("StaffReports")
@@ -237,6 +263,15 @@ model User {
   city              String?
   state             String?
   gender            Gender?
+  /// E.164, e.g. +919876543210.
+  phone             String?
+  dateOfBirth       DateTime?          @db.Date
+  /// RSM, ASM and SM only. One RSM per region, deactivated ones included (partial unique index in the migration).
+  region            SalesRegion?
+  /// ASM: chosen within the region. SM: derived from territoryCities. Empty otherwise: an RSM covers its whole region.
+  territoryStates   String[]           @default([])
+  /// SM only: "City, State" keys from public/data/places.json (lib/territory.ts).
+  territoryCities   String[]           @default([])
   /// Set if and only if role = DEALER (DB check constraint).
   dealerId        String?
   dealer          Dealer?          @relation("PortalUsers", fields: [dealerId], references: [id])
@@ -265,6 +300,7 @@ model User {
 
   @@index([dealerId])
   @@index([reportsToId])
+  @@index([region])
 }
 
 model AuthToken {
@@ -343,6 +379,9 @@ model Project {
 
   @@index([dealerId])
   @@index([stage])
+  // Report periods and the drug-name breakdown (modules/reports).
+  @@index([createdAt])
+  @@index([testProductName])
 }
 
 /// The project's request form (one per project). Its content lives in revisions.
@@ -359,6 +398,9 @@ model RequestForm {
   signedAt          DateTime?
   revisions         RequestRevision[] @relation("Revisions")
   files             UploadedFile[]
+
+  // Reports date projects by submission (modules/reports "Request submitted" basis).
+  @@index([submittedAt])
 }
 
 /// One version of the form. Editable while submittedAt is null, immutable after.

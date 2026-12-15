@@ -46,22 +46,31 @@ test("user schema enforces staff level, reporting line and dealer link", async (
   await ok({ role: "QC_HEAD", staffLevel: "", reportsToId: "", dealerId: "" }); // empty form selects
   await ok({ role: "DEALER", dealerId: "cust_1" });
   await ok({ role: "STAFF", staffLevel: "NSM" });
+  await ok({ role: "STAFF", staffLevel: "NSM", reportsToId: "admin" }); // Admin → NSM
+  await ok({ role: "QC_HEAD", reportsToId: "admin" }); // Admin → QC Head
   await ok({ role: "STAFF", staffLevel: "RSM", reportsToId: "nsm" });
   await ok({ role: "STAFF", staffLevel: "ASM", reportsToId: "rsm" });
   await ok({ role: "STAFF", staffLevel: "SM", reportsToId: "asm" });
-  await ok({ role: "STAFF", staffLevel: "SM" }); // manager can be assigned later
+  await ok({ role: "STAFF", staffLevel: "SM" }); // shape only: territory.ts makes the manager required
+
+  // Staff form profile fields: trimmed, blank → null, gender limited to the enum.
+  const profile = await ok({ role: "ADMIN", city: "  Ambala ", state: "   ", gender: "FEMALE" });
+  assert.deepEqual([profile.city, profile.state, profile.gender], ["Ambala", null, "FEMALE"]);
+  assert.deepEqual([admin.city, admin.state, admin.gender], [null, null, null]); // omitted
+  await bad({ role: "ADMIN", gender: "X" }, "gender", /./);
 
   // The three "Done when" rejections:
   await bad({ role: "STAFF" }, "staffLevel", /Choose a staff level/);
   await bad({ role: "STAFF", staffLevel: "SM", reportsToId: "rsm" }, "reportsToId", /SM reports to an ASM/);
-  await bad({ role: "STAFF", staffLevel: "NSM", reportsToId: "nsm" }, "reportsToId", /NSM is the top/);
+  await bad({ role: "STAFF", staffLevel: "NSM", reportsToId: "rsm" }, "reportsToId", /An NSM reports to an admin/);
+  await bad({ role: "QC_HEAD", reportsToId: "nsm" }, "reportsToId", /The QC Head reports to an admin/);
 
   await bad({ role: "STAFF", staffLevel: "ASM", reportsToId: "sm" }, "reportsToId", /ASM reports to an RSM/);
   await bad({ role: "STAFF", staffLevel: "SM", reportsToId: "admin" }, "reportsToId", /SM reports to an ASM/);
   await bad({ role: "STAFF", staffLevel: "SM", reportsToId: "ghost" }, "reportsToId", /SM reports to an ASM/);
   await bad({ id: "rsm", role: "STAFF", staffLevel: "RSM", reportsToId: "rsm" }, "reportsToId", /report to themselves/);
   await bad({ role: "QC_HEAD", staffLevel: "SM" }, "staffLevel", /Only staff users have a staff level/);
-  await bad({ role: "ADMIN", reportsToId: "nsm" }, "reportsToId", /Only staff users report/);
+  await bad({ role: "ADMIN", reportsToId: "admin" }, "reportsToId", /Admins and dealer users don.t report/);
   await bad({ role: "DEALER" }, "dealerId", /Choose the dealer company/);
   await bad({ role: "STAFF", staffLevel: "SM", dealerId: "cust_1" }, "dealerId", /Only dealer users/);
   await bad({ role: "ADMIN", username: "a b" }, "username", /Use 3–32/);

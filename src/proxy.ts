@@ -3,6 +3,7 @@ import { auth } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
 import { dealerScopeWhere } from "@/src/lib/scope";
+import { reportFor } from "@/src/modules/reports/definitions";
 import { projectScopeWhere } from "@/src/modules/request-form/queries";
 
 // Sign-in pages: public, and a signed-in user is sent to the dashboard instead.
@@ -32,6 +33,14 @@ export default auth(async (req) => {
           select: { id: true },
         });
       if (!dealer) return NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
+    }
+
+    // Reports a role may not open (Value-wise for QC Head, dealer-wide reports for dealers) are a real 404.
+    const report = /^\/reports\/([^/]+)$/.exec(pathname) ?? /^\/api\/reports\/([^/]+)\/export$/.exec(pathname);
+    if (report && !(can(user, "reports", "view") && reportFor(report[1], user.role))) {
+      return pathname.startsWith("/api/")
+        ? NextResponse.json({ error: "Not found" }, { status: 404 })
+        : NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
     }
 
     // Cache Components stream a 200 before page-level checks can run. Check the scoped ID here
