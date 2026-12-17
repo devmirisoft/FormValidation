@@ -1,8 +1,24 @@
 // Run: npx tsx --test tests/permissions.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { directReportLevelFor, isAtLeast, managerFor, managerLevelFor, staffRank, type ChainLevel, type StaffLevel } from "../src/lib/permissions";
+import { PERMISSIONS, ROLES, canSeeMoney, directReportLevelFor, isAtLeast, managerFor, managerLevelFor, staffRank, type ChainLevel, type StaffLevel } from "../src/lib/permissions";
 import { userSchema, type ManagerLookup } from "../src/modules/staff/schema";
+
+test("QC Head access matches CLAUDE.md QC Head rules", () => {
+  const qc = (m: keyof typeof PERMISSIONS) => PERMISSIONS[m].QC_HEAD;
+  for (const m of ["dashboard", "protocol", "drugReceipt", "validationProcess", "finalClosure", "reports"] as const)
+    assert.deepEqual(qc(m), ["view", "create", "edit"], m);
+  assert.deepEqual(qc("dealerMaster"), ["view"]);
+  assert.deepEqual(qc("requestForm"), ["view"]);
+  for (const m of ["staffMaster", "agreement", "accounts"] as const) assert.deepEqual(qc(m), [], m);
+  // Only the QC Head writes drug receipts and validation steps.
+  for (const r of ROLES.filter((r) => r !== "QC_HEAD")) {
+    assert.deepEqual(PERMISSIONS.drugReceipt[r], ["view"], r);
+    assert.deepEqual(PERMISSIONS.validationProcess[r], ["view"], r);
+  }
+  assert.equal(canSeeMoney("QC_HEAD"), false);
+  assert.equal(canSeeMoney("STAFF"), true);
+});
 
 test("hierarchy order: NSM > RSM > ASM > SM", () => {
   assert.deepEqual((["SM", "NSM", "ASM", "RSM"] as ChainLevel[]).map(staffRank), [3, 0, 2, 1]);

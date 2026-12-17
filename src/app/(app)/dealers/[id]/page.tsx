@@ -10,7 +10,7 @@ import { card, focusRing, sectionHeading } from "@/src/components/ui/styles";
 import type { UserStatus } from "@/src/generated/prisma/enums";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
-import { can } from "@/src/lib/permissions";
+import { can, canSeeMoney } from "@/src/lib/permissions";
 import { signedUrl } from "@/src/lib/storage";
 import { ActivityList } from "@/src/modules/dealers/components/ActivityList";
 import { PortalAccessButtons } from "@/src/modules/dealers/components/ActionButtons";
@@ -75,7 +75,11 @@ async function DealerPage({
   if (!dealer) notFound(); // missing and out-of-scope look the same
 
   const isDealer = user.role === "DEALER";
-  const tabs = TABS.filter((t) => !(isDealer && t.key === "activity")); // audit trail is internal
+  const hide: Partial<Record<TabKey, boolean>> = {
+    activity: isDealer, // audit trail is internal
+    terms: !dealer.terms, // money: not for the QC Head
+  };
+  const tabs = TABS.filter((t) => !hide[t.key]);
   const requested = (await searchParams).tab;
   const tab: TabKey = tabs.find((t) => t.key === requested)?.key ?? "overview";
   const canEdit = can(user, "dealerMaster", "edit");
@@ -105,11 +109,11 @@ async function DealerPage({
       <Suspense key={tab} fallback={<Loading label="Loading…" />}>
         {tab === "overview" && <Overview dealer={dealer} user={user} />}
         {tab === "contacts" && <Contacts dealer={dealer} user={user} canEdit={canEdit} />}
-        {tab === "terms" && <Terms dealer={dealer} />}
+        {tab === "terms" && dealer.terms && <Terms terms={dealer.terms} />}
         {tab === "documents" && <Documents dealer={dealer} canEdit={canEdit} />}
         {tab === "agreement" && <ComingSoon icon={FileSignature} what="Agreements" />}
         {tab === "projects" && <ComingSoon icon={FolderKanban} what="Projects for this dealer" />}
-        {tab === "activity" && <ActivityTab dealerId={dealer.id} />}
+        {tab === "activity" && <ActivityTab dealerId={dealer.id} money={canSeeMoney(user.role)} />}
       </Suspense>
     </div>
   );
@@ -347,7 +351,7 @@ function Contacts({ dealer: c, user, canEdit }: { dealer: DealerDetail; user: Us
   );
 }
 
-function Terms({ dealer: c }: { dealer: DealerDetail }) {
+function Terms({ terms: c }: { terms: NonNullable<DealerDetail["terms"]> }) {
   const credit = c.paymentTerms === "CREDIT";
   return (
     <div className="max-w-3xl">
@@ -389,8 +393,8 @@ async function Documents({ dealer, canEdit }: { dealer: DealerDetail; canEdit: b
   );
 }
 
-async function ActivityTab({ dealerId }: { dealerId: string }) {
-  const logs = await getDealerActivity(dealerId);
+async function ActivityTab({ dealerId, money }: { dealerId: string; money: boolean }) {
+  const logs = await getDealerActivity(dealerId, money);
   const rows = logs.map((l) => ({
     id: l.id,
     action: l.action,

@@ -1,5 +1,6 @@
 import type { Prisma } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
+import { canSeeMoney } from "@/src/lib/permissions";
 import { dealerScopeWhere, getVisibleStaffIds, type ScopeUser } from "@/src/lib/scope";
 import { DEALER_TYPES, PAYMENT_TERMS } from "./options";
 import { DEALER_CHANGE_ENTITIES } from "./schema";
@@ -58,7 +59,9 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
   };
 }
 
+/** Credit terms are money (permissions.ts canSeeMoney): `terms` is null for the QC Head, and they can't filter or sort by it. */
 export async function listDealers(user: ScopeUser, f: DealerFilters) {
+  const money = canSeeMoney(user.role);
   const contains = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const where: Prisma.DealerWhereInput = {
     AND: [
@@ -71,7 +74,7 @@ export async function listDealers(user: ScopeUser, f: DealerFilters) {
       f.type ? { type: f.type } : {},
       f.place ? { OR: [{ city: contains(f.place) }, { state: contains(f.place) }] } : {},
       f.staff ? { assignedStaffId: f.staff } : {},
-      f.terms ? { paymentTerms: f.terms } : {},
+      f.terms && money ? { paymentTerms: f.terms } : {},
       f.status ? { status: f.status } : {},
     ],
   };
@@ -79,7 +82,7 @@ export async function listDealers(user: ScopeUser, f: DealerFilters) {
     db.dealer.count({ where }),
     db.dealer.findMany({
       where,
-      orderBy: f.sort && f.dir ? ORDER[f.sort](f.dir) : [{ dealerCode: "asc" }],
+      orderBy: f.sort && f.dir && (money || f.sort !== "terms") ? ORDER[f.sort](f.dir) : [{ dealerCode: "asc" }],
       skip: (f.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       select: {
@@ -96,12 +99,15 @@ export async function listDealers(user: ScopeUser, f: DealerFilters) {
       },
     }),
   ]);
-  return { rows, total };
+  return {
+    rows: rows.map(({ paymentTerms, creditDays, ...r }) => ({ ...r, terms: money ? { paymentTerms, creditDays } : null })),
+    total,
+  };
 }
 
-/** Scope-checked; null for missing AND out-of-scope ids, so callers answer 404 for both. */
+/** Scope-checked; null for missing AND out-of-scope ids, so callers answer 404 for both. `terms` is null without money access. */
 export async function getDealer(user: ScopeUser, id: string) {
-  return db.dealer.findFirst({
+  const dealer = await db.dealer.findFirst({
     where: { AND: [await dealerScopeWhere(user), { id }] },
     include: {
       assignedStaff: { select: { id: true, name: true, staffLevel: true } },
@@ -112,7 +118,13 @@ export async function getDealer(user: ScopeUser, id: string) {
       },
     },
   });
+  if (!dealer) return null;
+  const { paymentTerms, creditLimit, creditDays, ...rest } = dealer;
+  return { ...rest, terms: canSeeMoney(user.role) ? { paymentTerms, creditLimit, creditDays } : null };
 }
+
+/** Audit fields that hold money: dropped from change diffs for roles without money access. */
+const MONEY_FIELDS = ["paymentTerms", "creditLimit", "creditDays"];
 
 export type DealerDetail = NonNullable<Awaited<ReturnType<typeof getDealer>>>;
 
@@ -126,12 +138,20 @@ export function getDealerDocuments(dealerId: string) {
 }
 
 /** Call only after getDealer() succeeded for this id. Contacts, documents and changes are logged against the dealer. */
-export function getDealerActivity(dealerId: string) {
-  return db.auditLog.findMany({
+export async function getDealerActivity(dealerId: string, money: boolean) {
+  const logs = await db.auditLog.findMany({
     where: { entity: "Dealer", entityId: dealerId },
     orderBy: { createdAt: "desc" },
     take: 200,
     include: { user: { select: { name: true } } },
+  });
+  if (money) return logs;
+  // Strip money from change diffs; an edit that only touched money isn't shown at all.
+  return logs.flatMap((l) => {
+    const changes = (l.meta as { changes?: object } | null)?.changes;
+    if (!changes) return [l];
+    const kept = Object.fromEntries(Object.entries(changes).filter(([k]) => !MONEY_FIELDS.includes(k)));
+    return Object.keys(kept).length ? [{ ...l, meta: { ...(l.meta as object), changes: kept } as typeof l.meta }] : [];
   });
 }
 

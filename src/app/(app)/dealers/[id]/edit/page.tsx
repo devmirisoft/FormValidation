@@ -21,7 +21,7 @@ async function EditDealer({ params }: { params: PageProps<"/dealers/[id]/edit">[
   if (!user) redirect(`/login?callbackUrl=/dealers/${id}/edit`);
   const dealer = await getDealer(user, id);
   if (!dealer) notFound();
-  if (!can(user, "dealerMaster", "edit")) redirect(`/dealers/${id}`);
+  if (!can(user, "dealerMaster", "edit") || !dealer.terms) redirect(`/dealers/${id}`);
 
   const staff = await listAssignableStaff(user);
   // Keep the current assignee selectable even if they're no longer in the active list.
@@ -50,9 +50,9 @@ async function EditDealer({ params }: { params: PageProps<"/dealers/[id]/edit">[
           state: dealer.state,
           country: dealer.country,
           postalCode: dealer.postalCode,
-          paymentTerms: dealer.paymentTerms,
-          creditLimit: dealer.creditLimit?.toString() ?? "",
-          creditDays: dealer.creditDays?.toString() ?? "",
+          paymentTerms: dealer.terms.paymentTerms,
+          creditLimit: dealer.terms.creditLimit?.toString() ?? "",
+          creditDays: dealer.terms.creditDays?.toString() ?? "",
           remarks: dealer.remarks ?? "",
           assignedStaffId: dealer.assignedStaff.id,
           contacts: dealer.contacts

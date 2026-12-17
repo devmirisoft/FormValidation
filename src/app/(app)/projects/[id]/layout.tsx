@@ -1,21 +1,22 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { focusRing, pageTitle } from "@/src/components/ui/styles";
+import { pageTitle } from "@/src/components/ui/styles";
+import { can } from "@/src/lib/permissions";
 import { Loading } from "@/src/modules/dealers/components/Loading";
 import { RequestStatusBadge } from "@/src/modules/request-form/components/RevisionHistory";
 import { STAGE_LABELS, revisionLabel } from "@/src/modules/request-form/options";
 import { loadProject } from "@/src/modules/request-form/queries";
-
-// Later modules fill these in; until then the tabs show where they'll live.
-const LATER_TABS = ["Accounts", "Protocol", "Drug receipt", "Validation", "Closure"];
+import { ProjectTabs } from "./ProjectTabs";
 
 export default function Layout({ children, params }: LayoutProps<"/projects/[id]">) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 print:max-w-none print:p-0">
-      <Suspense fallback={<Loading label="Loading request…" />}>
-        <ProjectHeader params={params} />
-      </Suspense>
+      {/* Never printed, loading or not: PDFs are rendered from these pages. */}
+      <div className="print:hidden">
+        <Suspense fallback={<Loading label="Loading request…" />}>
+          <ProjectHeader params={params} />
+        </Suspense>
+      </div>
       {children}
     </div>
   );
@@ -52,27 +53,7 @@ async function ProjectHeader({ params }: { params: LayoutProps<"/projects/[id]">
         <span aria-hidden className="text-slate-300">·</span>
         <span>Stage: {STAGE_LABELS[project.stage]}</span>
       </div>
-      <nav aria-label="Project sections" className="mt-6 overflow-x-auto border-b border-slate-200">
-        <ul className="flex gap-6">
-          <li>
-            <Link
-              href={`/projects/${project.id}/request`}
-              aria-current="page"
-              className={`-mb-px inline-flex h-10 items-center border-b-2 border-brand-600 text-sm font-medium whitespace-nowrap text-slate-900 ${focusRing}`}
-            >
-              Request
-            </Link>
-          </li>
-          {LATER_TABS.map((t) => (
-            <li key={t}>
-              <span aria-disabled="true" title="Coming soon" className="-mb-px inline-flex h-10 cursor-not-allowed items-center border-b-2 border-transparent text-sm font-medium whitespace-nowrap text-slate-400">
-                {t}
-                <span className="sr-only"> (coming soon)</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <ProjectTabs projectId={project.id} accounts={can(loaded.user, "accounts", "view")} />
     </header>
   );
 }

@@ -12,7 +12,7 @@ import { dangerButton, useAction } from "@/src/modules/dealers/components/Action
 import { approveRevision, cancelRequest, rejectRevision, resendSignatureLink, startRevision, type ActionResult } from "../actions";
 
 /** Button that opens a dialog asking for a reason, then runs the action. */
-function ReasonButton({
+export function ReasonButton({
   label,
   icon,
   variant = "secondary",
@@ -30,7 +30,7 @@ function ReasonButton({
   title: string;
   description: string;
   fieldLabel: string;
-  fieldKey: "reason" | "note";
+  fieldKey: string;
   confirmLabel: string;
   danger?: boolean;
   run: (text: string) => Promise<ActionResult | undefined>;

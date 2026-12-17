@@ -9,7 +9,7 @@ import { EmptyState } from "@/src/components/ui/EmptyState";
 import { FilterActions, FilterCell, FiltersProvider, GlobalSearch, type FilterDef } from "@/src/components/ui/TableFilters";
 import { iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
-import { can } from "@/src/lib/permissions";
+import { can, canSeeMoney } from "@/src/lib/permissions";
 import { PageLoading } from "@/src/modules/dealers/components/Loading";
 import { StatusBadge } from "@/src/modules/dealers/components/DealerHeader";
 import { DEALER_TYPES, PAYMENT_TERMS, STATUS_LABELS, TERMS_LABELS, TYPE_LABELS } from "@/src/modules/dealers/options";
@@ -45,6 +45,7 @@ async function DealersPage({ searchParams }: { searchParams: PageProps<"/dealers
   const filters = parseFilters(await searchParams);
   const [{ rows, total }, staff] = await Promise.all([listDealers(user, filters), listFilterStaff(user)]);
   const canCreate = can(user, "dealerMaster", "create");
+  const money = canSeeMoney(user.role);
   const filtered = FILTER_KEYS.some((k) => filters[k] !== "");
   const hrefFor = (page: number) => `/dealers?${query(filters, { page })}`;
   // A page past the end (old link, fewer results) goes to the last page instead of a misleading empty state.
@@ -98,7 +99,7 @@ async function DealersPage({ searchParams }: { searchParams: PageProps<"/dealers
           toolbar={
             <div className="flex flex-wrap items-center justify-between gap-3">
               <GlobalSearch name="q" label="Search dealers" placeholder="Search name, code, GSTIN or PAN" />
-              <FilterActions defs={Object.values(defs)} />
+              <FilterActions defs={Object.values(defs).filter((d) => money || d.name !== "terms")} />
             </div>
           }
           rows={rows}
@@ -133,11 +134,14 @@ async function DealersPage({ searchParams }: { searchParams: PageProps<"/dealers
                 </span>
               ),
             },
-            {
-              ...column("terms"),
-              header: "Payment terms",
-              cell: (r) => (r.paymentTerms === "CREDIT" ? <span className="tabular-nums">Credit · {r.creditDays} days</span> : TERMS_LABELS.ADVANCE),
-            },
+            ...(money
+              ? [{
+                  ...column("terms"),
+                  header: "Payment terms",
+                  cell: (r: (typeof rows)[number]) =>
+                    r.terms?.paymentTerms === "CREDIT" ? <span className="tabular-nums">Credit · {r.terms.creditDays} days</span> : TERMS_LABELS.ADVANCE,
+                }]
+              : []),
             { ...column("status"), header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
           ]}
         />

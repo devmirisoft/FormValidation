@@ -1,5 +1,4 @@
 // Shared report types. Pure (no Prisma, no DB): safe in client components.
-import type { Role } from "@/src/generated/prisma/enums";
 
 /**
  * Modules reports read from that aren't built yet. Their measures, dimensions and date bases are declared
@@ -61,7 +60,7 @@ export type MeasureValues = Partial<Record<MeasureId, number | null>>;
 export type ReportSection = "time" | "dealers" | "outcomes" | "geography" | "finance" | "operations";
 
 /** QC Head works on validations, not commercials: no money measures or money reports, enforced by the engine. */
-export const canSeeMoney = (role: Role): boolean => role !== "QC_HEAD";
+export { canSeeMoney } from "@/src/lib/permissions";
 
 /** "No value" group key in URLs, e.g. projects without a test product name. */
 export const NONE = "~none";

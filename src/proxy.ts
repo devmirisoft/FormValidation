@@ -35,6 +35,21 @@ export default auth(async (req) => {
       if (!dealer) return NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
     }
 
+    // Accounts don't exist for roles without access (the QC Head): every page and API is a real 404.
+    // Company settings are admin-only. Ledgers are dealer-scoped like the dealer pages above.
+    const accounts = /^\/(?:accounts|api\/accounts|settings\/company)(?:\/|$)/.test(pathname) || /^\/projects\/[^/]+\/accounts(?:\/|$)/.test(pathname);
+    const ledger = /^\/accounts\/ledger\/([^/]+)(?:\/statement)?$/.exec(pathname);
+    if (accounts && (
+      !can(user, "accounts", "view") ||
+      (pathname.startsWith("/settings/company") && user.role !== "ADMIN") ||
+      (ledger && !(/^[a-z0-9-]{1,64}$/i.test(ledger[1]) &&
+        await db.dealer.findFirst({ where: { AND: [await dealerScopeWhere(user), { id: ledger[1] }] }, select: { id: true } })))
+    )) {
+      return pathname.startsWith("/api/")
+        ? NextResponse.json({ error: "Not found" }, { status: 404 })
+        : NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
+    }
+
     // Reports a role may not open (Value-wise for QC Head, dealer-wide reports for dealers) are a real 404.
     const report = /^\/reports\/([^/]+)$/.exec(pathname) ?? /^\/api\/reports\/([^/]+)\/export$/.exec(pathname);
     if (report && !(can(user, "reports", "view") && reportFor(report[1], user.role))) {
@@ -46,7 +61,7 @@ export default auth(async (req) => {
     // Cache Components stream a 200 before page-level checks can run. Check the scoped ID here
     // so requests for missing or inaccessible records have an actual 404 response.
     const match = /^\/fillForm\/([^/]+)$/.exec(pathname) ??
-      /^\/projects\/([^/]+)(?:\/request(?:\/(?:print|revisions))?)?$/.exec(pathname);
+      /^\/projects\/([^/]+)(?:\/request(?:\/(?:print|revisions))?|\/accounts(?:\/.*)?)?$/.exec(pathname);
     if (match) {
       const id = match[1];
       const project = /^[a-z0-9-]{1,64}$/i.test(id) && can(user, "requestForm", "view") &&

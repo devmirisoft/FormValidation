@@ -33,7 +33,7 @@ const MODULE_ACCESS: Record<AppModule, readonly Role[]> = {
   projects: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
   dealers: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"], // = PERMISSIONS.dealerMaster view
   staff: ["ADMIN"],
-  accounts: ["ADMIN", "STAFF"],
+  accounts: ["ADMIN", "STAFF", "DEALER"], // = PERMISSIONS.accounts; never the QC Head (no money)
   approvals: ["ADMIN", "STAFF", "QC_HEAD"],
   reports: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
   notifications: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
@@ -68,7 +68,7 @@ export const PERMISSIONS: Record<PermissionModule, Record<Role, readonly Action[
   // approve: "Dealer edits need approval" — staff (within scope) and admins review dealer change requests.
   dealerMaster:    { ADMIN: [...YES, "approve"], STAFF: [...YES, "approve"], DEALER: VIEW, QC_HEAD: VIEW },
   staffMaster:       { ADMIN: YES,  STAFF: YES,    DEALER: NONE, QC_HEAD: NONE },
-  requestForm:       { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: YES },
+  requestForm:       { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: VIEW }, // QC Head: VIEW until confirmed (CLAUDE.md)
   agreement:         { ADMIN: YES,  STAFF: VIEW,   DEALER: YES,  QC_HEAD: NONE },
   accounts:          { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: NONE },
   protocol:          { ADMIN: VIEW, STAFF: VIEW,   DEALER: YES,  QC_HEAD: YES },
@@ -77,6 +77,12 @@ export const PERMISSIONS: Record<PermissionModule, Record<Role, readonly Action[
   finalClosure:      { ADMIN: VIEW, STAFF: VIEW,   DEALER: YES,  QC_HEAD: YES },
   reports:           { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: YES },
 };
+
+/**
+ * The QC Head never receives money data (amounts, quotations, invoices, ledger, credit terms, PO value,
+ * outstanding). Queries drop it from what they return, not just the UI; only "commercially cleared" may pass.
+ */
+export const canSeeMoney = (role: Role): boolean => role !== "QC_HEAD";
 
 /** Role check only. Data scope (whose records) is lib/scope.ts; server actions must check both. */
 export const can = (user: { role: Role }, module: PermissionModule, action: Action): boolean =>

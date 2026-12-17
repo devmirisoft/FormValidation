@@ -5,7 +5,7 @@ import { projectScopeWhere } from "@/src/modules/request-form/queries";
 import { db } from "@/src/lib/db";
 import { storage, verifySignedUrl } from "@/src/lib/storage";
 
-// Signed URLs expire. Dealer documents and request attachments also require current record access.
+// Signed URLs expire. Dealer documents, request attachments and accounts files also require current record access.
 export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
   const id = q.get("id") ?? "";
@@ -14,13 +14,25 @@ export async function GET(request: Request) {
   }
   const file = await db.uploadedFile.findUnique({
     where: { id },
-    include: { dealerDocs: { take: 1, select: { id: true } } },
+    include: {
+      dealerDocs: { take: 1, select: { id: true } },
+      purchaseOrders: { take: 1, select: { dealerId: true } },
+      paymentProofs: { take: 1, select: { dealerId: true } },
+    },
   });
   const missing = () => Response.json({ error: "Not found" }, { status: 404 });
   if (!file) return missing();
-  if (file.requestFormId || file.requestAttachmentKind || file.dealerDocs.length) {
+  const accountsDealerId = file.purchaseOrders[0]?.dealerId ?? file.paymentProofs[0]?.dealerId;
+  if (file.requestFormId || file.requestAttachmentKind || file.dealerDocs.length || accountsDealerId) {
     const user = await getCurrentUser();
     if (!user) return missing();
+
+    // Purchase orders and payment proof: accounts access (never the QC Head) and the dealer in scope.
+    if (accountsDealerId) {
+      if (!can(user, "accounts", "view")) return missing();
+      const dealer = await db.dealer.findFirst({ where: { AND: [await dealerScopeWhere(user), { id: accountsDealerId }] }, select: { id: true } });
+      if (!dealer) return missing();
+    }
 
     if (file.requestFormId || file.requestAttachmentKind) {
       if (!can(user, "requestForm", "view") || !file.requestFormId) return missing();
