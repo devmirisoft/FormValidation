@@ -135,11 +135,11 @@ export function getDealerActivity(dealerId: string) {
   });
 }
 
-/** Active staff `user` may assign dealers to (themselves and their team; everyone for ADMIN/NSM). */
+/** Active sales staff `user` may assign dealers to (themselves and their team; everyone for ADMIN/NSM). Not warehouse staff. */
 export async function listAssignableStaff(user: ScopeUser) {
   const ids = await getVisibleStaffIds(user);
   return db.user.findMany({
-    where: { role: "STAFF", status: "ACTIVE", ...(ids ? { id: { in: ids } } : {}) },
+    where: { role: "STAFF", status: "ACTIVE", staffLevel: { not: "WAREHOUSE" }, ...(ids ? { id: { in: ids } } : {}) },
     orderBy: [{ staffLevel: "asc" }, { name: "asc" }],
     select: { id: true, name: true, staffLevel: true },
   });

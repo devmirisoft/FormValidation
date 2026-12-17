@@ -20,11 +20,32 @@ enum Role {
 
 /// Level for STAFF users, highest first. Each level reports to the one above, and the NSM to an admin:
 /// Admin > NSM > RSM > ASM > SM. Order matters: lib/permissions.ts ranks by it.
+/// WAREHOUSE is outside that chain: tied to a warehouse, linked to any RSMs, reports to no one.
 enum StaffLevel {
   NSM
   RSM
   ASM
   SM
+  WAREHOUSE
+}
+
+enum Warehouse {
+  AHMEDABAD
+  AMBALA
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+}
+
+enum Qualification {
+  TWELFTH_PASS
+  BACHELORS
+  MASTERS
+  PHD
 }
 
 /// Sales regions, in display order. Which states each covers is admin-set (RegionState, /staff/regions).
@@ -260,12 +281,26 @@ model User {
   reportsTo         User?              @relation("StaffReports", fields: [reportsToId], references: [id], onDelete: SetNull)
   directReports     User[]             @relation("StaffReports")
   status            UserStatus         @default(INVITED)
+  /// Location: a city of `state` in public/data/places.json.
   city              String?
   state             String?
   gender            Gender?
-  /// E.164, e.g. +919876543210.
+  /// Mobile number: 10 digits. So are the alternate and emergency numbers.
   phone             String?
+  alternatePhone    String?
+  emergencyPhone1   String?
+  emergencyPhone2   String?
   dateOfBirth       DateTime?          @db.Date
+  permanentAddress  String?
+  localAddress      String?
+  nationality       String?
+  maritalStatus     MaritalStatus?
+  qualification     Qualification?
+  /// Set if and only if staffLevel = WAREHOUSE (DB check constraint).
+  warehouse         Warehouse?
+  /// WAREHOUSE staff: the RSMs they work with, any region. They see what those RSMs see (lib/scope.ts).
+  linkedRsms        User[]             @relation("WarehouseRsms")
+  warehouseStaff    User[]             @relation("WarehouseRsms")
   /// RSM, ASM and SM only. One RSM per region, deactivated ones included (partial unique index in the migration).
   region            SalesRegion?
   /// ASM: chosen within the region. SM: derived from territoryCities. Empty otherwise: an RSM covers its whole region.

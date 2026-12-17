@@ -11,7 +11,7 @@ import { db } from "@/src/lib/db";
 import { sendInviteEmail } from "@/src/lib/mailer";
 import { CITIES_BY_STATE, REGION_LABELS, STATE_NAMES } from "@/src/lib/territory";
 import { createToken } from "@/src/lib/tokens";
-import { findManager, territoryLookup } from "./queries";
+import { attachSkippedReports, findManager, territoryLookup } from "./queries";
 import { userSchema } from "./schema";
 import { resolveTerritory } from "./territory";
 
@@ -30,44 +30,70 @@ const FIELDS = [
   "territoryStates",
   "territoryCities",
   "phone",
+  "alternatePhone",
+  "emergencyPhone1",
+  "emergencyPhone2",
   "dateOfBirth",
+  "permanentAddress",
+  "localAddress",
+  "nationality",
+  "maritalStatus",
+  "qualification",
   "city",
   "state",
   "gender",
+  "warehouse",
+  "linkedRsmIds",
 ] as const;
+
+/** Required by the staff form only; the schema keeps them optional for other callers (seed, dealer logins). */
+const REQUIRED: Record<string, string> = {
+  phone: "Enter a mobile number.",
+  gender: "Choose a gender.",
+  dateOfBirth: "Enter the date of birth.",
+  permanentAddress: "Enter the permanent address.",
+};
 
 const fail = (error: string, field?: string): StaffActionResult => ({ ok: false, error, ...(field && { fieldErrors: { [field]: error } }) });
 
-function fromZod(error: z.ZodError): StaffActionResult {
+function zodErrors(error: z.ZodError): Record<string, string> {
   const fieldErrors: Record<string, string> = {};
   for (const issue of error.issues) fieldErrors[issue.path.join(".")] ??= issue.message;
-  return { ok: false, error: "Check the highlighted fields and try again.", fieldErrors };
+  return fieldErrors;
 }
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
- * Adds or edits an internal user (admin, staff or QC head). Admin only: whoever can do this can make
- * another admin. Territory and manager come from resolveTerritory (territory.ts). A user who hasn't set
- * a password yet gets a fresh invite link on every save.
+ * Adds or edits an internal user (staff or QC head; an existing admin can be edited too). Admin only.
+ * It never makes a new admin: admins come from the seed (ADMIN_* in .env). Territory and manager come
+ * from resolveTerritory (territory.ts). A user who hasn't set a password yet gets a fresh invite link on every save.
  */
 export async function saveStaff(raw: unknown): Promise<StaffActionResult> {
   const user = await getCurrentUser();
   if (user?.role !== "ADMIN") return fail("Only an admin can add or edit staff.");
 
+  const given = (raw ?? {}) as Record<string, unknown>;
+  const missing = Object.fromEntries(Object.entries(REQUIRED).filter(([k]) => !String(given[k] ?? "").trim()));
   const parsed = await userSchema(findManager).safeParseAsync(raw);
-  if (!parsed.success) return fromZod(parsed.error);
+  if (!parsed.success || Object.keys(missing).length) {
+    return { ok: false, error: "Check the highlighted fields and try again.", fieldErrors: { ...missing, ...(parsed.error && zodErrors(parsed.error)) } };
+  }
   const u = parsed.data;
   if (u.role === "DEALER") return fail("Dealer logins are given from the dealer's contacts.", "role");
-  const resolved = await resolveTerritory(u, territoryLookup);
+  const resolved = await resolveTerritory(u, territoryLookup, user.id); // with no NSM or RSM yet, the saving admin
   if (!resolved.ok) return fail(resolved.error, resolved.field);
-  const t = resolved.territory;
+  const { linkedRsmIds, ...t } = resolved.territory;
 
   const before = u.id
-    ? await db.user.findUnique({ where: { id: u.id }, include: { _count: { select: { directReports: true, assignedDealers: true } } } })
+    ? await db.user.findUnique({
+        where: { id: u.id },
+        include: { linkedRsms: { select: { id: true } }, _count: { select: { directReports: true, assignedDealers: true } } },
+      })
     : null;
   if (u.id && (!before || before.role === "DEALER")) return fail("This staff member doesn't exist. Go back to the staff list and try again.");
+  if (u.role === "ADMIN" && before?.role !== "ADMIN") return fail("Admins can't be added here. Choose Staff or QC Head.", "role");
   if (before) {
     if (before.id === user.id && u.role !== before.role) return fail("You can't change your own role. Ask another admin to do it.", "role");
     // Keep the tree valid: reports stay under the right level and region, and dealers stay with staff.
@@ -78,8 +104,8 @@ export async function saveStaff(raw: unknown): Promise<StaffActionResult> {
       const field = u.role !== before.role ? "role" : u.staffLevel !== before.staffLevel ? "staffLevel" : "region";
       return fail(`Move their ${count(directReports, "direct report")} to another manager first.`, field);
     }
-    if (assignedDealers && u.role !== "STAFF") {
-      return fail(`Reassign their ${count(assignedDealers, "dealer")} to another staff member first.`, "role");
+    if (assignedDealers && (u.role !== "STAFF" || u.staffLevel === "WAREHOUSE")) {
+      return fail(`Reassign their ${count(assignedDealers, "dealer")} to another staff member first.`, u.role !== "STAFF" ? "role" : "staffLevel");
     }
     // An ASM can't drop a state their SMs have cities in.
     const dropped = before.staffLevel === "ASM" ? before.territoryStates.filter((s) => !t.territoryStates.includes(s)) : [];
@@ -108,14 +134,29 @@ export async function saveStaff(raw: unknown): Promise<StaffActionResult> {
     staffLevel: u.staffLevel,
     ...t,
     phone: u.phone,
+    alternatePhone: u.alternatePhone,
+    emergencyPhone1: u.emergencyPhone1,
+    emergencyPhone2: u.emergencyPhone2,
     dateOfBirth: u.dateOfBirth ? new Date(u.dateOfBirth) : null,
+    permanentAddress: u.permanentAddress,
+    localAddress: u.localAddress,
+    nationality: u.nationality,
+    maritalStatus: u.maritalStatus,
+    qualification: u.qualification,
     city: u.city,
     state: u.state,
     gender: u.gender,
   };
+  const links = linkedRsmIds.map((id) => ({ id }));
   let saved;
   try {
-    saved = before ? await db.user.update({ where: { id: before.id }, data }) : await db.user.create({ data });
+    saved = before
+      ? await db.user.update({
+          where: { id: before.id },
+          // Someone who stops being an RSM drops off every warehouse staff member's list.
+          data: { ...data, linkedRsms: { set: links }, ...(u.staffLevel !== "RSM" && { warehouseStaff: { set: [] } }) },
+        })
+      : await db.user.create({ data: { ...data, linkedRsms: { connect: links } } });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return fail("Someone else just saved a conflicting user (same username or email, the NSM, or this region's RSM). Reload and try again.");
@@ -123,16 +164,21 @@ export async function saveStaff(raw: unknown): Promise<StaffActionResult> {
     throw e;
   }
 
-  const changes = before
-    ? Object.fromEntries(FIELDS.filter((f) => !same(before[f], data[f])).map((f) => [f, { from: before[f], to: data[f] }]))
-    : data;
-  if (Object.keys(changes).length) {
+  // A newly filled level takes over the people who were reporting past it.
+  const movedReports = await attachSkippedReports(saved);
+
+  const after = { ...data, linkedRsmIds: [...linkedRsmIds].sort() };
+  const was = before && { ...before, linkedRsmIds: before.linkedRsms.map((r) => r.id).sort() };
+  const changes = was
+    ? Object.fromEntries(FIELDS.filter((f) => !same(was[f], after[f])).map((f) => [f, { from: was[f], to: after[f] }]))
+    : after;
+  if (Object.keys(changes).length || movedReports) {
     await log({
       userId: user.id,
       action: before ? "STAFF_UPDATED" : "STAFF_CREATED",
       entity: "User",
       entityId: saved.id,
-      meta: JSON.parse(JSON.stringify(changes)), // Dates → strings
+      meta: JSON.parse(JSON.stringify({ ...changes, ...(movedReports && { movedReports }) })), // Dates → strings
       ...requestContext(await headers()),
     });
   }

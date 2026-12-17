@@ -1,11 +1,12 @@
 // Run: npx tsx --test tests/permissions.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { directReportLevelFor, isAtLeast, managerLevelFor, staffRank, type StaffLevel } from "../src/lib/permissions";
+import { directReportLevelFor, isAtLeast, managerFor, managerLevelFor, staffRank, type ChainLevel, type StaffLevel } from "../src/lib/permissions";
 import { userSchema, type ManagerLookup } from "../src/modules/staff/schema";
 
 test("hierarchy order: NSM > RSM > ASM > SM", () => {
-  assert.deepEqual((["SM", "NSM", "ASM", "RSM"] as StaffLevel[]).map(staffRank), [3, 0, 2, 1]);
+  assert.deepEqual((["SM", "NSM", "ASM", "RSM"] as ChainLevel[]).map(staffRank), [3, 0, 2, 1]);
+  assert.equal(managerFor("STAFF", "WAREHOUSE"), null); // outside the chain
   assert.equal(isAtLeast("NSM", "SM"), true);
   assert.equal(isAtLeast("RSM", "ASM"), true);
   assert.equal(isAtLeast("ASM", "ASM"), true);

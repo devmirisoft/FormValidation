@@ -82,39 +82,44 @@ export const PERMISSIONS: Record<PermissionModule, Record<Role, readonly Action[
 export const can = (user: { role: Role }, module: PermissionModule, action: Action): boolean =>
   PERMISSIONS[module][user.role].includes(action);
 
-/** Staff levels, highest first. Each level reports to the one directly above it. */
+/** The reporting chain, highest first. Each level reports to the one directly above it. */
 export const STAFF_LEVELS = ["NSM", "RSM", "ASM", "SM"] as const satisfies readonly StaffLevel[];
+export type ChainLevel = (typeof STAFF_LEVELS)[number];
+
+/** Every staff level for pickers and filters: the chain, then warehouse staff, who sit outside it. */
+export const ALL_STAFF_LEVELS = [...STAFF_LEVELS, "WAREHOUSE"] as const satisfies readonly StaffLevel[];
 
 export const STAFF_LEVEL_LABELS: Record<StaffLevel, string> = {
   NSM: "NSM",
   RSM: "RSM",
   ASM: "ASM",
   SM: "SM",
+  WAREHOUSE: "Warehouse",
 };
 
 /** 0 = top (NSM). */
-export const staffRank = (r: StaffLevel): number => STAFF_LEVELS.indexOf(r);
+export const staffRank = (r: ChainLevel): number => STAFF_LEVELS.indexOf(r);
 
 /** True if `r` is `min` or higher (e.g. RSM is at least ASM). */
-export const isAtLeast = (r: StaffLevel, min: StaffLevel): boolean => staffRank(r) <= staffRank(min);
+export const isAtLeast = (r: ChainLevel, min: ChainLevel): boolean => staffRank(r) <= staffRank(min);
 
 /** The level a staff member reports to; null for NSM. */
-export function managerLevelFor(r: StaffLevel): StaffLevel | null {
+export function managerLevelFor(r: ChainLevel): ChainLevel | null {
   const rank = staffRank(r);
   return rank === 0 ? null : STAFF_LEVELS[rank - 1];
 }
 
 /**
  * Who someone reports to: an admin for the QC Head and the NSM, the level directly above for other
- * staff, no one for admins and dealers. Admin → (QC Head, NSM → RSM → ASM → SM).
+ * staff, no one for admins, dealers and warehouse staff. Admin → (QC Head, NSM → RSM → ASM → SM).
  */
 export function managerFor(role: Role, level: StaffLevel | null): { role: Role; staffLevel: StaffLevel | null } | null {
   if (role === "QC_HEAD" || (role === "STAFF" && level === "NSM")) return { role: "ADMIN", staffLevel: null };
-  const up = role === "STAFF" && level ? managerLevelFor(level) : null;
+  const up = role === "STAFF" && level && level !== "WAREHOUSE" ? managerLevelFor(level) : null;
   return up ? { role: "STAFF", staffLevel: up } : null;
 }
 
 /** The level that reports to `r`; null for SM. */
-export function directReportLevelFor(r: StaffLevel): StaffLevel | null {
+export function directReportLevelFor(r: ChainLevel): ChainLevel | null {
   return STAFF_LEVELS[staffRank(r) + 1] ?? null;
 }

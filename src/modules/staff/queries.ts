@@ -1,4 +1,4 @@
-import type { Prisma } from "../../generated/prisma/client";
+import type { Prisma, StaffLevel, UserStatus } from "../../generated/prisma/client";
 import { db } from "../../lib/db";
 import { getVisibleStaffIds, type ScopeUser } from "../../lib/scope";
 import { SALES_REGIONS, STATE_NAMES, type SalesRegion } from "../../lib/territory";
@@ -10,18 +10,25 @@ export const findManager: ManagerLookup = (id) =>
   db.user.findUnique({ where: { id }, select: { role: true, staffLevel: true } });
 
 /**
- * Everyone below `managerId` in the reporting tree (direct and indirect reports), excluding the manager.
+ * Everyone below `managerIds` in the reporting tree (direct and indirect reports), excluding the managers.
  * An NSM gets their whole branch; an SM gets an empty list.
  */
-export async function getTeamUserIds(managerId: string): Promise<string[]> {
+export async function getTeamUserIds(managerIds: string[]): Promise<string[]> {
+  if (!managerIds.length) return [];
   const rows = await db.$queryRaw<{ id: string }[]>`
     WITH RECURSIVE team AS (
-      SELECT id FROM "User" WHERE "reportsToId" = ${managerId}
+      SELECT id FROM "User" WHERE "reportsToId" = ANY(${managerIds}::text[])
       UNION
       SELECT u.id FROM "User" u JOIN team t ON u."reportsToId" = t.id
     )
     SELECT id FROM team`;
   return rows.map((r) => r.id);
+}
+
+/** The RSMs a warehouse staff member is linked to. */
+export async function getLinkedRsmIds(userId: string): Promise<string[]> {
+  const u = await db.user.findUnique({ where: { id: userId }, select: { linkedRsms: { select: { id: true } } } });
+  return u?.linkedRsms.map((r) => r.id) ?? [];
 }
 
 // ---- Add / edit (/staff/new, /staff/[id]/edit) ----
@@ -42,10 +49,20 @@ export function getStaffMember(id: string) {
       gender: true,
       status: true,
       phone: true,
+      alternatePhone: true,
+      emergencyPhone1: true,
+      emergencyPhone2: true,
       dateOfBirth: true,
+      permanentAddress: true,
+      localAddress: true,
+      nationality: true,
+      maritalStatus: true,
+      qualification: true,
       region: true,
       territoryStates: true,
       territoryCities: true,
+      warehouse: true,
+      linkedRsms: { select: { id: true } },
       reportsTo: { select: { id: true, staffLevel: true } },
     },
   });
@@ -61,6 +78,35 @@ export const territoryLookup: TerritoryLookup = {
   regionStates: async (region) => (await db.regionState.findMany({ where: { region }, select: { state: true } })).map((r) => r.state),
   person: (id) => db.user.findUnique({ where: { id }, select: { ...brief, role: true, staffLevel: true, region: true, territoryStates: true } }),
 };
+
+/**
+ * When a missing level is filled, the people who skipped it move under the new manager ("and so on"):
+ * - NSM: sales staff reporting to an admin.
+ * - RSM: the region's ASMs and SMs reporting to the NSM or an admin.
+ * - ASM: the region's SMs without an ASM whose states are all among the ASM's.
+ * Call after saving `p`. Returns how many moved. `tx` lets a check roll it back.
+ */
+export async function attachSkippedReports(
+  p: { id: string; status: UserStatus; staffLevel: StaffLevel | null; region: SalesRegion | null; territoryStates: string[] },
+  tx: Prisma.TransactionClient = db,
+): Promise<number> {
+  if (p.status === "DEACTIVATED") return 0;
+  const reportsAbove = (levels: StaffLevel[]): Prisma.UserWhereInput => ({ reportsTo: { OR: [{ role: "ADMIN" }, { staffLevel: { in: levels } }] } });
+  const move = async (where: Prisma.UserWhereInput) => (await tx.user.updateMany({ where, data: { reportsToId: p.id } })).count;
+
+  if (p.staffLevel === "NSM") return move({ staffLevel: { in: ["RSM", "ASM", "SM"] }, ...reportsAbove([]) });
+  if (!p.region) return 0;
+  if (p.staffLevel === "RSM") return move({ region: p.region, staffLevel: { in: ["ASM", "SM"] }, ...reportsAbove(["NSM"]) });
+  if (p.staffLevel === "ASM") {
+    const sms = await tx.user.findMany({
+      where: { region: p.region, staffLevel: "SM", ...reportsAbove(["NSM", "RSM"]) },
+      select: { id: true, territoryStates: true },
+    });
+    const covered = sms.filter((s) => s.territoryStates.length && s.territoryStates.every((st) => p.territoryStates.includes(st)));
+    return covered.length ? move({ id: { in: covered.map((s) => s.id) } }) : 0;
+  }
+  return 0;
+}
 
 type Brief = { id: string; name: string; deactivated: boolean };
 /** What the staff form shows before saving: managers to pick (admins, ASMs) and each region's states and RSM. */
@@ -111,7 +157,7 @@ export async function getRegionMap(): Promise<Record<string, SalesRegion | "">> 
 export const PAGE_SIZE = 25;
 
 /** Role column: the staff level for STAFF, otherwise the role. Dealers aren't staff and never listed. */
-export const ROLE_FILTERS = ["NSM", "RSM", "ASM", "SM", "ADMIN", "QC_HEAD"] as const;
+export const ROLE_FILTERS = ["NSM", "RSM", "ASM", "SM", "WAREHOUSE", "ADMIN", "QC_HEAD"] as const;
 export const GENDERS = ["MALE", "FEMALE", "OTHER"] as const;
 export const USER_STATUSES = ["INVITED", "ACTIVE", "DEACTIVATED"] as const;
 export const SORT_KEYS = ["name", "email", "role", "region", "city", "state", "gender", "status", "reportsTo"] as const;

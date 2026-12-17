@@ -162,7 +162,7 @@ const contactAsInput = (c: DealerContact): ContactInput => ({
 async function assigneeError(user: SessionUser, staffId: string): Promise<string | null> {
   const ids = await getVisibleStaffIds(user);
   const ok = await db.user.findFirst({
-    where: { AND: [{ id: staffId, role: "STAFF", status: "ACTIVE" }, ids ? { id: { in: ids } } : {}] },
+    where: { AND: [{ id: staffId, role: "STAFF", status: "ACTIVE", staffLevel: { not: "WAREHOUSE" } }, ids ? { id: { in: ids } } : {}] },
     select: { id: true },
   });
   return ok ? null : "Choose an active staff member from your team.";

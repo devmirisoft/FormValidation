@@ -25,8 +25,8 @@ async function Regions() {
       <div className="mb-8">
         <h1 className={pageTitle}>Regions</h1>
         <p className={`mt-1 max-w-3xl ${pageSubtitle}`}>
-          Put each state in one region. An RSM covers their whole region, ASMs choose states within it, and reports group
-          dealers by it.
+          Choose the states in each region. A state can be in only one. An RSM covers their whole region, ASMs choose
+          states within it, and reports group dealers by it.
         </p>
       </div>
       <RegionsForm initial={initial} />

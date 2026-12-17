@@ -48,7 +48,7 @@ async function StaffPage({ searchParams }: { searchParams: PageProps<"/staff">["
 
   const filters = parseStaffFilters(await searchParams);
   const { rows, total } = await listStaff(user, filters);
-  // Admin only, whatever the matrix says: whoever can add users can add an admin (modules/staff/actions.ts).
+  // Admin only, whatever the matrix says (modules/staff/actions.ts saveStaff).
   const canCreate = user.role === "ADMIN";
   const canEdit = canCreate;
   const filtered = FILTER_KEYS.some((k) => filters[k] !== "");

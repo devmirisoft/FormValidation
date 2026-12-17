@@ -1,18 +1,20 @@
 import { Prisma, type Role, type StaffLevel } from "../generated/prisma/client";
-import { getTeamUserIds } from "../modules/staff/queries";
+import { getLinkedRsmIds, getTeamUserIds } from "../modules/staff/queries";
 
 /** The session user fields scoping needs (session.user from lib/auth.ts satisfies this). */
 export type ScopeUser = { id: string; role: Role; staffLevel: StaffLevel | null; dealerId: string | null };
 
 /**
  * Staff whose dealers `user` may see: themselves plus everyone below them in the reporting chain.
+ * Warehouse staff: themselves plus their linked RSMs and those RSMs' teams.
  * null = no restriction (ADMIN, QC_HEAD, NSM). Empty for DEALER (they are scoped by dealerId).
  */
 export async function getVisibleStaffIds(user: ScopeUser): Promise<string[] | null> {
   if (user.role === "ADMIN" || user.role === "QC_HEAD") return null;
   if (user.role !== "STAFF") return [];
   if (user.staffLevel === "NSM") return null;
-  return [user.id, ...(await getTeamUserIds(user.id))];
+  const roots = user.staffLevel === "WAREHOUSE" ? [user.id, ...(await getLinkedRsmIds(user.id))] : [user.id];
+  return [...roots, ...(await getTeamUserIds(roots))];
 }
 
 /** Prisma filter for the dealers `user` may see. Every dealer read goes through this. */

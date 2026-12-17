@@ -1,13 +1,22 @@
 import { z } from "zod";
-import { Gender, SalesRegion } from "../../generated/prisma/enums";
-import { managerFor, ROLES, STAFF_LEVELS, type Role, type StaffLevel } from "../../lib/permissions";
-import { E164_RE } from "../dealers/schema";
+import { Gender, MaritalStatus, Qualification, SalesRegion, StaffLevel, Warehouse } from "../../generated/prisma/enums";
+import { managerFor, ROLES, type Role } from "../../lib/permissions";
+import { CITIES_BY_STATE } from "../../lib/territory";
 
 // Forms send "" for an empty select; treat it as "none".
 const emptyToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
 const optionalId = z.preprocess(emptyToNull, z.string().min(1).nullable());
+const optionalEnum = <T extends Record<string, string>>(e: T) => z.preprocess(emptyToNull, z.enum(e).nullable()).default(null);
 // Optional free text: trimmed, blank stored as null.
-const optionalText = z.preprocess((v) => (typeof v === "string" ? v.trim() || null : (v ?? null)), z.string().max(80).nullable());
+const optionalText = (max: number) =>
+  z.preprocess((v) => (typeof v === "string" ? v.trim() || null : (v ?? null)), z.string().max(max).nullable()).default(null);
+// Optional 10-digit number; spaces and dashes are dropped.
+const phone = z
+  .preprocess(
+    (v) => (typeof v === "string" ? v.replace(/[\s-]/g, "") || null : (v ?? null)),
+    z.string().regex(/^[0-9]{10}$/, "Enter a 10-digit number.").nullable(),
+  )
+  .default(null);
 const names = z.array(z.string().max(120)).max(500).default([]);
 
 /** Today minus 18 years as YYYY-MM-DD: anyone born after this is under 18. */
@@ -36,33 +45,41 @@ export const userInputSchema = z
       ),
     email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address.")),
     role: z.enum(ROLES),
-    staffLevel: z.preprocess(emptyToNull, z.enum(STAFF_LEVELS).nullable()).default(null),
+    staffLevel: optionalEnum(StaffLevel),
     reportsToId: optionalId.default(null),
     dealerId: optionalId.default(null),
-    city: optionalText.default(null),
-    state: optionalText.default(null),
-    gender: z.preprocess(emptyToNull, z.enum(Gender).nullable()).default(null),
-    phone: z
-      .preprocess(
-        (v) => (typeof v === "string" ? v.replace(/[\s().-]/g, "") || null : (v ?? null)),
-        z.string().regex(E164_RE, "Enter the number with its country code, e.g. +91 98765 43210.").nullable(),
-      )
-      .default(null),
+    // Location: a city of the state, both from public/data/places.json (checked below).
+    city: optionalText(100),
+    state: optionalText(100),
+    gender: optionalEnum(Gender),
+    phone,
+    alternatePhone: phone,
+    emergencyPhone1: phone,
+    emergencyPhone2: phone,
     dateOfBirth: z.preprocess(emptyToNull, z.iso.date("Enter a valid date.").nullable()).default(null),
+    permanentAddress: optionalText(1000),
+    localAddress: optionalText(1000),
+    nationality: optionalText(100),
+    maritalStatus: optionalEnum(MaritalStatus),
+    qualification: optionalEnum(Qualification),
     // Territory: shape only here. Which apply to which level, and against what, is modules/staff/territory.ts.
-    region: z.preprocess(emptyToNull, z.enum(SalesRegion).nullable()).default(null),
+    region: optionalEnum(SalesRegion),
     territoryStates: names,
     territoryCities: names,
+    warehouse: optionalEnum(Warehouse),
+    linkedRsmIds: z.array(z.string().min(1)).max(50, "Link at most 50 RSMs.").default([]),
   })
   .superRefine((u, ctx) => {
     const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
     if (u.dateOfBirth && u.dateOfBirth > adultCutoff()) issue("dateOfBirth", "They must be at least 18 years old.");
     if (u.dateOfBirth && u.dateOfBirth < "1900-01-01") issue("dateOfBirth", "Check the year.");
+    if (u.state && !CITIES_BY_STATE.has(u.state)) issue("state", "Choose a state from the list.");
+    else if (u.city && !CITIES_BY_STATE.get(u.state ?? "")?.includes(u.city)) issue("city", "Choose a city in the chosen state.");
     // Login matches "username OR email", so an email-shaped username must be this user's own email;
     // otherwise it could equal another user's email and make sign-in ambiguous.
     if (u.username.includes("@") && u.username !== u.email) issue("username", "An email username must match this user's email.");
     if (u.role === "STAFF") {
-      if (!u.staffLevel) issue("staffLevel", "Choose a staff level (NSM, RSM, ASM or SM).");
+      if (!u.staffLevel) issue("staffLevel", "Choose a staff level.");
     } else if (u.staffLevel) {
       issue("staffLevel", "Only staff users have a staff level.");
     }
