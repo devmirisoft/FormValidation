@@ -11,7 +11,6 @@ import { getCompanySettings } from "@/src/modules/accounts/queries";
 import { PrintButton } from "@/src/modules/agreement/components/AgreementActions";
 import { AgreementDocument } from "@/src/modules/agreement/components/AgreementDocument";
 import { agreementHtml, getAgreement, signatureViews } from "@/src/modules/agreement/queries";
-import { TYPE_LABELS } from "@/src/modules/agreement/schema";
 import { Loading } from "@/src/modules/customers/components/Loading";
 import { formatPrintDate } from "@/src/modules/request-form/options";
 
@@ -52,7 +51,7 @@ async function PrintView({ params }: Pick<Props, "params">) {
           <div className="mb-6 text-[12px] leading-snug text-slate-900">
             <Letterhead
               company={company}
-              title={TYPE_LABELS[a.type] === "Other" ? "Agreement" : TYPE_LABELS[a.type]}
+              title="Agreement"
               meta={[
                 ["Number", a.number],
                 ["Version", String(a.version)],

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, MessagesSquare, Pencil, Printer } from "lucide-react";
-import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { StatusTimeline } from "@/src/components/ui/StatusTimeline";
@@ -20,7 +19,7 @@ import {
   isAgreementAdmin,
   signatureViews,
 } from "@/src/modules/agreement/queries";
-import { STATUS_LABELS, TYPE_LABELS } from "@/src/modules/agreement/schema";
+import { STATUS_LABELS } from "@/src/modules/agreement/schema";
 import { formatDate, formatDateTime } from "@/src/modules/dashboard/admin/types";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
 
@@ -92,7 +91,6 @@ async function AgreementPage({ params }: Pick<Props, "params">) {
           <h1 className={`${pageTitle} break-words`}>{a.title}</h1>
           <div className={`${pageSubtitle} mt-2 flex flex-wrap items-center gap-x-3 gap-y-2`}>
             <span className="tabular-nums">{a.number} · Version {a.version}</span>
-            <Badge dot={false}>{TYPE_LABELS[a.type]}</Badge>
             <AgreementStatusBadge status={a.status} />
           </div>
         </div>

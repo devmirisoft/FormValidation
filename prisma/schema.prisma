@@ -226,11 +226,8 @@ model CustomerDocument {
   customer     Customer             @relation(fields: [customerId], references: [id])
   type         CustomerDocumentType
   title        String
-  /// Exactly one of fileId (an upload) and agreementId (an agreement signed in the app) is set (DB check).
-  fileId       String?
-  file         UploadedFile?        @relation(fields: [fileId], references: [id], onDelete: Restrict)
-  agreementId  String?              @unique
-  agreement    Agreement?           @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  fileId       String
+  file         UploadedFile         @relation(fields: [fileId], references: [id])
   signedOn     DateTime?            @db.Date
   validUntil   DateTime?            @db.Date
   uploadedById String
@@ -847,12 +844,6 @@ model LedgerEntry {
 // Nothing here is ever deleted (DB trigger). A draft is editable; once sent the text is frozen in renderedHtml
 // and a correction is Void + a new version. Signing logic lives in lib/signatures.ts.
 
-enum AgreementType {
-  NDA
-  SERVICE_AGREEMENT
-  OTHER
-}
-
 enum AgreementStatus {
   DRAFT
   AWAITING_SIGNATURES
@@ -882,7 +873,6 @@ model Agreement {
   nextVersion       Agreement?               @relation("AgreementVersions")
   customerId        String
   customer          Customer                 @relation(fields: [customerId], references: [id])
-  type              AgreementType
   title             String
   status            AgreementStatus          @default(DRAFT)
   /// Sanitised source with {{fields}} (modules/agreement/html.ts).
@@ -906,7 +896,6 @@ model Agreement {
   signatories       AgreementSignatory[]
   changeRequests    AgreementChangeRequest[] @relation("ChangeRequestAgreement")
   resultOf          AgreementChangeRequest?  @relation("ChangeRequestResult")
-  document          CustomerDocument?
 
   @@unique([number, version])
   @@index([customerId, status])

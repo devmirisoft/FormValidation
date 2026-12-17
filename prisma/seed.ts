@@ -441,7 +441,7 @@ and {{customer.name}} ({{customer.code}}), {{customer.address}}, {{customer.city
   const number = await db.$transaction(async (tx) => {
     const number = await nextAgreementNumber(tx);
     const a = await tx.agreement.create({
-      data: { number, customerId: customer.id, type: "NDA", title: "Mutual NDA", bodyHtml: sanitizeAgreementHtml(body).html, draftSignatories: signatories, createdById: adminId },
+      data: { number, customerId: customer.id, title: "Mutual NDA", bodyHtml: sanitizeAgreementHtml(body).html, draftSignatories: signatories, createdById: adminId },
     });
     await tx.auditLog.create({ data: { userId: adminId, action: "AGREEMENT_CREATED", entity: "Agreement", entityId: a.id, meta: { number, source: "seed" } } });
     return number;

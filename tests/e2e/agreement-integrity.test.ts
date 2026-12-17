@@ -16,7 +16,6 @@ test("the agreement sign action refuses changed text and alerts the admin", { ti
   const agreement = await db.agreement.create({
     data: {
       number: "AGR-9001",
-      type: "SERVICE_AGREEMENT",
       title: "Integrity test agreement",
       bodyHtml: original,
       renderedHtml: original,

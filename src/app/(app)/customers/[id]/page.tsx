@@ -127,7 +127,7 @@ async function CustomerPage({
         {tab === "overview" && <Overview customer={customer} user={user} />}
         {tab === "contacts" && <Contacts customer={customer} user={user} canEdit={canEdit} />}
         {tab === "terms" && customer.terms && <Terms terms={customer.terms} />}
-        {tab === "documents" && <Documents customer={customer} canEdit={canEdit} agreements={can(user, "agreement", "view")} />}
+        {tab === "documents" && <Documents customer={customer} canEdit={canEdit} />}
         {tab === "agreements" && <AgreementList user={user} customerId={customer.id} filters={parseAgreementFilters(sp)} />}
         {tab === "projects" && <ComingSoon icon={FolderKanban} what="Projects for this customer" />}
         {tab === "activity" && <ActivityTab customerId={customer.id} money={canSeeMoney(user.role)} />}
@@ -389,31 +389,23 @@ function Terms({ terms: c }: { terms: NonNullable<CustomerDetail["terms"]> }) {
   );
 }
 
-/** `agreements`: may open agreements. NDAs signed in the app link to their print page, so others (QC Head) don't get them. */
-async function Documents({ customer, canEdit, agreements }: { customer: CustomerDetail; canEdit: boolean; agreements: boolean }) {
+async function Documents({ customer, canEdit }: { customer: CustomerDetail; canEdit: boolean }) {
   const docs = await getCustomerDocuments(customer.id);
   return (
     <DocumentsList
       customerId={customer.id}
       canUpload={canEdit}
-      docs={docs.flatMap((d) => {
-        const link = d.file
-          ? { fileName: d.file.originalName, href: signedUrl(d.file.id) }
-          : d.agreementId && agreements
-            ? { fileName: "Signed in the portal", href: `/customers/${customer.id}/agreements/${d.agreementId}/print` }
-            : null;
-        if (!link) return [];
-        return [{
-          id: d.id,
-          title: d.title,
-          type: d.type,
-          signedOn: d.signedOn,
-          validUntil: d.validUntil,
-          uploadedBy: d.uploadedBy.name,
-          createdAt: d.createdAt,
-          ...link,
-        }];
-      })}
+      docs={docs.map((d) => ({
+        id: d.id,
+        title: d.title,
+        type: d.type,
+        signedOn: d.signedOn,
+        validUntil: d.validUntil,
+        uploadedBy: d.uploadedBy.name,
+        createdAt: d.createdAt,
+        fileName: d.file.originalName,
+        href: signedUrl(d.file.id),
+      }))}
     />
   );
 }

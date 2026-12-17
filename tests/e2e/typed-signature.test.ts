@@ -40,7 +40,6 @@ test("typed signatures load the local font and persist as PNG images", { timeout
   const agreement = await db.agreement.create({
     data: {
       number: "AGR-9002",
-      type: "NDA",
       title: "Filter validation agreement",
       bodyHtml: document,
       renderedHtml: document,

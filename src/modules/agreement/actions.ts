@@ -125,7 +125,7 @@ export async function createAgreement(raw: unknown): Promise<ActionResult> {
   if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
   const parsed = createSchema.safeParse(raw);
   if (!parsed.success) return fromZod(parsed.error);
-  const { customerId, type, title } = parsed.data;
+  const { customerId, title } = parsed.data;
   const customer = await getAgreementCustomer(user, customerId);
   if (!customer) return fail(NOT_FOUND);
   if (customer.status !== "ACTIVE") return fail("Reactivate this customer before creating an agreement.");
@@ -133,10 +133,10 @@ export async function createAgreement(raw: unknown): Promise<ActionResult> {
   const id = await inTx(async (tx) => {
     const number = await nextAgreementNumber(tx);
     const a = await tx.agreement.create({
-      data: { number, customerId, type, title, bodyHtml: sanitizeAgreementHtml(starterBody(title)).html, draftSignatories: signatories, createdById: user.id },
+      data: { number, customerId, title, bodyHtml: sanitizeAgreementHtml(starterBody(title)).html, draftSignatories: signatories, createdById: user.id },
       select: { id: true },
     });
-    await audit(tx, ctx, "AGREEMENT_CREATED", a.id, { number, version: 1, type, title, customerId });
+    await audit(tx, ctx, "AGREEMENT_CREATED", a.id, { number, version: 1, title, customerId });
     return a.id;
   });
   refresh(customerId);
@@ -148,12 +148,12 @@ async function writeDraft(tx: Tx, ctx: Ctx, d: Draft) {
   if ((await lockAgreement(tx, d.agreementId)) !== "DRAFT") throw new ActionError("This agreement is no longer a draft, so it can't be edited. Reload to see it.");
   const before = await tx.agreement.findUniqueOrThrow({
     where: { id: d.agreementId },
-    select: { type: true, title: true, bodyHtml: true, draftSignatories: true },
+    select: { title: true, bodyHtml: true, draftSignatories: true },
   });
-  const after = { type: d.type, title: d.title, bodyHtml: sanitizeAgreementHtml(d.source).html, draftSignatories: d.signatories };
+  const after = { title: d.title, bodyHtml: sanitizeAgreementHtml(d.source).html, draftSignatories: d.signatories };
   const beforeSigs = readDraftSignatories(before.draftSignatories);
   const changed =
-    before.type !== after.type || before.title !== after.title || before.bodyHtml !== after.bodyHtml ||
+    before.title !== after.title || before.bodyHtml !== after.bodyHtml ||
     JSON.stringify(beforeSigs) !== JSON.stringify(after.draftSignatories);
   if (changed) {
     await tx.agreement.update({ where: { id: d.agreementId }, data: after });
@@ -300,11 +300,6 @@ export async function signAgreement(raw: unknown): Promise<ActionResult> {
         }
         await tx.agreement.update({ where: { id: a.id }, data: { status: "SIGNED", completedAt: signedAt } });
         await audit(tx, ctx, "AGREEMENT_COMPLETED", a.id);
-        if (a.type === "NDA") {
-          await tx.customerDocument.create({
-            data: { customerId: a.customerId, type: "NDA", title: `${a.title} (${a.number} v${a.version})`, agreementId: a.id, signedOn: signedAt, uploadedById: user.id },
-          });
-        }
         await notify(tx, [a.customer.assignedStaffId, ...rows.map((r) => r.userId)], { title: `Agreement signed by everyone: ${label(a)}`, href: link });
         return true;
       });
@@ -371,7 +366,7 @@ async function createVersion(tx: Tx, ctx: Ctx, from: Found) {
   const version = (_max.version ?? from.version) + 1;
   const next = await tx.agreement.create({
     data: {
-      number: from.number, version, previousVersionId: from.id, customerId: from.customerId, type: from.type, title: from.title,
+      number: from.number, version, previousVersionId: from.id, customerId: from.customerId, title: from.title,
       bodyHtml: from.bodyHtml, draftSignatories: signatories, createdById: ctx.userId,
     },
     select: { id: true },

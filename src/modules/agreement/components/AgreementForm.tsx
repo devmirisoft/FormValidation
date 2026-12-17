@@ -31,18 +31,16 @@ import { Dialog } from "@/src/components/ui/Dialog";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { caption, card, focusRing, iconProps, input, sectionHeading, textLink } from "@/src/components/ui/styles";
-import type { AgreementType } from "@/src/generated/prisma/enums";
 import { useAction } from "@/src/modules/customers/components/ActionButtons";
 import { createAgreement, saveAgreementDraft, sendAgreement } from "../actions";
 import { ALLOWED_TAGS, MERGE_FIELDS, renderAgreementHtml, type MergeValues } from "../html";
 import type { CustomerSigner } from "../queries";
-import { AGREEMENT_TYPES, PARTY_LABELS, TYPE_LABELS, type DraftSignatory } from "../schema";
+import { PARTY_LABELS, type DraftSignatory } from "../schema";
 import { AgreementDocument } from "./AgreementDocument";
 
-// ─── New agreement (type + title) ────────────────────────────────────────────
+// ─── New agreement (title) ───────────────────────────────────────────────────
 
 export function NewAgreementForm({ customerId }: { customerId: string }) {
-  const [type, setType] = useState<AgreementType | "">("");
   const [title, setTitle] = useState("");
   const a = useAction();
   const errors = a.error?.fieldErrors ?? {};
@@ -51,23 +49,13 @@ export function NewAgreementForm({ customerId }: { customerId: string }) {
       className={`${card} max-w-3xl space-y-5 p-5`}
       onSubmit={(e) => {
         e.preventDefault();
-        a.run(() => createAgreement({ customerId, type: type || undefined, title }));
+        a.run(() => createAgreement({ customerId, title }));
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FieldRow id="agr-type" label="Type" required error={errors.type}>
-          <select {...fieldProps("agr-type", errors.type)} value={type} onChange={(e) => setType(e.target.value as AgreementType)} className={input}>
-            <option value="">Choose…</option>
-            {AGREEMENT_TYPES.map((t) => (
-              <option key={t} value={t}>{TYPE_LABELS[t]}</option>
-            ))}
-          </select>
-        </FieldRow>
-        <FieldRow id="agr-title" label="Title" required error={errors.title}>
-          <input {...fieldProps("agr-title", errors.title)} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={input} />
-        </FieldRow>
-      </div>
-      {a.error && !errors.type && !errors.title && <InlineMessage tone="danger">{a.errorText}</InlineMessage>}
+      <FieldRow id="agr-title" label="Title" required error={errors.title}>
+        <input {...fieldProps("agr-title", errors.title)} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={input} />
+      </FieldRow>
+      {a.error && !errors.title && <InlineMessage tone="danger">{a.errorText}</InlineMessage>}
       <div className="flex justify-end">
         <Button type="submit" variant="primary" pending={a.pending} icon={<FilePlus {...iconProps} />}>
           Create draft
@@ -108,7 +96,7 @@ const PREVIEW_DELAY_MS = 300;
 const timeFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
 
 export type EditorProps = {
-  agreement: { id: string; customerId: string; number: string; version: number; type: AgreementType; title: string; bodyHtml: string; signatories: DraftSignatory[] };
+  agreement: { id: string; customerId: string; number: string; version: number; title: string; bodyHtml: string; signatories: DraftSignatory[] };
   values: MergeValues;
   omsons: { id: string; name: string }[];
   customerSigners: CustomerSigner[];
@@ -116,7 +104,6 @@ export type EditorProps = {
 
 export function AgreementForm({ agreement, values, omsons, customerSigners }: EditorProps) {
   const router = useRouter();
-  const [type, setType] = useState(agreement.type);
   const [title, setTitle] = useState(agreement.title);
   const [source, setSource] = useState(agreement.bodyHtml);
   const [rows, setRows] = useState<Row[]>(() => agreement.signatories.map((signatory, key) => ({ ...signatory, key })));
@@ -136,7 +123,6 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
   const base = `/customers/${agreement.customerId}/agreements/${agreement.id}`;
   const payload = () => ({
     agreementId: agreement.id,
-    type,
     title,
     source,
     signatories: rows.map((r): DraftSignatory => ({ party: r.party, name: r.name, designation: r.designation, contactId: r.contactId, userId: r.userId })),
@@ -249,18 +235,9 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
         {/* Left: source */}
         <section aria-labelledby="source-heading" className="min-w-0 space-y-4">
           <h2 id="source-heading" className="sr-only">Source</h2>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <FieldRow id="ed-type" label="Type" required>
-              <select id="ed-type" value={type} onChange={(e) => setType(e.target.value as AgreementType)} className={input}>
-                {AGREEMENT_TYPES.map((t) => (
-                  <option key={t} value={t}>{TYPE_LABELS[t]}</option>
-                ))}
-              </select>
-            </FieldRow>
-            <FieldRow id="ed-title" label="Title" required>
-              <input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={input} />
-            </FieldRow>
-          </div>
+          <FieldRow id="ed-title" label="Title" required>
+            <input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={input} />
+          </FieldRow>
 
           <div>
             <div role="toolbar" aria-label="Insert HTML" aria-controls="ed-source" className="flex flex-wrap items-center gap-1 rounded-t-control border border-b-0 border-slate-300 bg-slate-50 p-1">

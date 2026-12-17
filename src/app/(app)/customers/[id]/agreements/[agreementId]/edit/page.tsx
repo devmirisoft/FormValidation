@@ -6,7 +6,6 @@ import { iconProps, pageSubtitle, pageTitle, textLink } from "@/src/components/u
 import { getCurrentUser } from "@/src/lib/auth";
 import { AgreementForm } from "@/src/modules/agreement/components/AgreementForm";
 import { getAgreement, getMergeValues, getSignerOptions, isAgreementAdmin, readDraftSignatories } from "@/src/modules/agreement/queries";
-import { TYPE_LABELS } from "@/src/modules/agreement/schema";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
 
 type Props = PageProps<"/customers/[id]/agreements/[agreementId]/edit">;
@@ -36,7 +35,7 @@ async function Editor({ params }: Pick<Props, "params">) {
       <header className="mt-4 mb-8">
         <h1 className={pageTitle}>Edit draft</h1>
         <p className={`${pageSubtitle} mt-1 tabular-nums`}>
-          {a.number} · Version {a.version} · {TYPE_LABELS[a.type]}
+          {a.number} · Version {a.version}
         </p>
       </header>
       <AgreementForm
@@ -45,7 +44,6 @@ async function Editor({ params }: Pick<Props, "params">) {
           customerId: id,
           number: a.number,
           version: a.version,
-          type: a.type,
           title: a.title,
           bodyHtml: a.bodyHtml,
           signatories: readDraftSignatories(a.draftSignatories),

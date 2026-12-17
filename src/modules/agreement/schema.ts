@@ -1,11 +1,9 @@
 // Agreement inputs and labels. Pure: safe in client components.
 import { z } from "zod";
-import type { AgreementStatus, AgreementType, SignatoryParty, SignatureMethod } from "@/src/generated/prisma/enums";
+import type { AgreementStatus, SignatoryParty, SignatureMethod } from "@/src/generated/prisma/enums";
 
-export const AGREEMENT_TYPES = ["NDA", "SERVICE_AGREEMENT", "OTHER"] as const satisfies readonly AgreementType[];
 export const AGREEMENT_STATUSES = ["DRAFT", "AWAITING_SIGNATURES", "SIGNED", "VOID"] as const satisfies readonly AgreementStatus[];
 
-export const TYPE_LABELS: Record<AgreementType, string> = { NDA: "NDA", SERVICE_AGREEMENT: "Service agreement", OTHER: "Other" };
 export const STATUS_LABELS: Record<AgreementStatus, string> = {
   DRAFT: "Draft",
   AWAITING_SIGNATURES: "Awaiting signatures",
@@ -32,7 +30,6 @@ export type DraftSignatory = z.output<typeof draftSignatorySchema>;
 
 export const draftSchema = z.object({
   agreementId: z.string().min(1),
-  type: z.enum(AGREEMENT_TYPES),
   title: text(200).min(1, "Enter a title."),
   source: z.string().max(MAX_SOURCE_CHARS, "The agreement is too long. Split it into separate agreements."),
   signatories: z.array(draftSignatorySchema).max(MAX_SIGNATORIES, `Add at most ${MAX_SIGNATORIES} signatories.`),
@@ -41,7 +38,6 @@ export type DraftInput = z.input<typeof draftSchema>;
 
 export const createSchema = z.object({
   customerId: z.string().min(1),
-  type: z.enum(AGREEMENT_TYPES, { error: "Choose a type." }),
   title: text(200).min(1, "Enter a title."),
 });
 

@@ -10,7 +10,7 @@ import type { AgreementStatus } from "@/src/generated/prisma/enums";
 import type { ScopeUser } from "@/src/lib/scope";
 import { formatDate } from "@/src/modules/dashboard/admin/types";
 import { isAgreementAdmin, listAgreements, type AgreementListFilters } from "../queries";
-import { AGREEMENT_STATUSES, AGREEMENT_TYPES, STATUS_LABELS, TYPE_LABELS } from "../schema";
+import { AGREEMENT_STATUSES, STATUS_LABELS } from "../schema";
 
 const TONES: Record<AgreementStatus, { tone: "neutral" | "warning" | "success"; tinted?: boolean }> = {
   DRAFT: { tone: "neutral" },
@@ -29,7 +29,7 @@ const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | "" =>
   typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : "";
 
 export function parseAgreementFilters(sp: Record<string, string | string[] | undefined>): AgreementListFilters {
-  return { number: str(sp.number), title: str(sp.title), type: pick(sp.type, AGREEMENT_TYPES), status: pick(sp.status, AGREEMENT_STATUSES) };
+  return { number: str(sp.number), title: str(sp.title), status: pick(sp.status, AGREEMENT_STATUSES) };
 }
 
 /** The customer's Agreements tab. Call only after getAgreementCustomer() succeeded. */
@@ -39,7 +39,6 @@ export async function AgreementList({ user, customerId, filters }: { user: Scope
   const filtered = Object.values(filters).some(Boolean);
   const defs = {
     number: { name: "number", label: "Number" },
-    type: { name: "type", label: "Type", options: AGREEMENT_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] })) },
     title: { name: "title", label: "Title" },
     status: {
       name: "status",
@@ -72,7 +71,7 @@ export async function AgreementList({ user, customerId, filters }: { user: Scope
             <EmptyState
               icon={FileSignature}
               title="No agreements yet"
-              description={admin ? "Create an NDA or service agreement for this customer." : user.role === "CUSTOMER" ? "Agreements Omsons sends you will show up here." : "Agreements for this customer will show up here."}
+              description={admin ? "Create an agreement for this customer." : user.role === "CUSTOMER" ? "Agreements Omsons sends you will show up here." : "Agreements for this customer will show up here."}
               action={
                 admin ? (
                   <Link href={`${base}/new`} className={buttonClass("secondary")}>
@@ -94,13 +93,12 @@ export async function AgreementList({ user, customerId, filters }: { user: Scope
                 <span className="hidden font-medium text-slate-900 tabular-nums md:inline">{r.number}</span>
                 <span className="block py-2 whitespace-normal md:hidden">
                   <span className="block font-medium text-slate-900">{r.title}</span>
-                  <span className="block text-xs text-slate-500 tabular-nums">{r.number} v{r.version} · {TYPE_LABELS[r.type]}</span>
+                  <span className="block text-xs text-slate-500 tabular-nums">{r.number} v{r.version}</span>
                   <AgreementDates sent={r.sentAt} completed={r.completedAt} />
                 </span>
               </>
             ),
           },
-          { key: "type", header: "Type", className: "hidden md:table-cell", filter: <FilterCell def={defs.type} />, cell: (r) => TYPE_LABELS[r.type] },
           {
             key: "title",
             header: "Title",

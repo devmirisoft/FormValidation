@@ -1,5 +1,5 @@
 import type { Prisma } from "@/src/generated/prisma/client";
-import type { AgreementStatus, AgreementType } from "@/src/generated/prisma/enums";
+import type { AgreementStatus } from "@/src/generated/prisma/enums";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
 import { customerScopeWhere, type ScopeUser } from "@/src/lib/scope";
@@ -30,7 +30,7 @@ export async function getAgreementCustomer(user: ScopeUser, customerId: string) 
   });
 }
 
-export type AgreementListFilters = { number: string; type: AgreementType | ""; title: string; status: AgreementStatus | "" };
+export type AgreementListFilters = { number: string; title: string; status: AgreementStatus | "" };
 
 /** Call only after getAgreementCustomer() succeeded for this customer. */
 export function listAgreements(user: ScopeUser, customerId: string, f: AgreementListFilters) {
@@ -41,11 +41,10 @@ export function listAgreements(user: ScopeUser, customerId: string, f: Agreement
       ...visibleTo(user),
       ...(f.number ? { number: contains(f.number) } : {}),
       ...(f.title ? { title: contains(f.title) } : {}),
-      ...(f.type ? { type: f.type } : {}),
       ...(f.status ? { status: f.status } : {}),
     },
     orderBy: [{ number: "desc" }, { version: "desc" }],
-    select: { id: true, number: true, version: true, type: true, title: true, status: true, sentAt: true, completedAt: true },
+    select: { id: true, number: true, version: true, title: true, status: true, sentAt: true, completedAt: true },
   });
 }
 
