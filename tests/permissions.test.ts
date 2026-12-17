@@ -71,9 +71,13 @@ test("user schema enforces staff level, reporting line and customer link", async
   await ok({ role: "STAFF", staffLevel: "SM" }); // shape only: territory.ts makes the manager required
 
   // Staff form profile fields: trimmed, blank → null, gender limited to the enum.
-  const profile = await ok({ role: "ADMIN", city: "  Ambala ", state: "   ", gender: "FEMALE" });
-  assert.deepEqual([profile.city, profile.state, profile.gender], ["Ambala", null, "FEMALE"]);
+  const profile = await ok({ role: "ADMIN", city: "  Ambala ", state: "  Haryana ", gender: "FEMALE" });
+  assert.deepEqual([profile.city, profile.state, profile.gender], ["Ambala", "Haryana", "FEMALE"]);
   assert.deepEqual([admin.city, admin.state, admin.gender], [null, null, null]); // omitted
+  const blankLocation = await ok({ role: "ADMIN", city: " ", state: " " });
+  assert.deepEqual([blankLocation.city, blankLocation.state], [null, null]);
+  await bad({ role: "ADMIN", city: "Ambala", state: " " }, "city", /city in the chosen state/);
+  await bad({ role: "ADMIN", city: "Ambala", state: "Gujarat" }, "city", /city in the chosen state/);
   await bad({ role: "ADMIN", gender: "X" }, "gender", /./);
 
   // The three "Done when" rejections:
