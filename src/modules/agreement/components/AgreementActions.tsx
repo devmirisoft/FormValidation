@@ -24,6 +24,7 @@ const textarea = input.replace("h-9", "min-h-24 py-2");
 export function SignButton({ agreementId, signatoryId, title, signerName }: { agreementId: string; signatoryId: string; title: string; signerName: string }) {
   const [open, setOpen] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [padError, setPadError] = useState<string | null>(null);
   const pad = useRef<SignaturePadHandle>(null);
   const a = useAction();
@@ -32,10 +33,11 @@ export function SignButton({ agreementId, signatoryId, title, signerName }: { ag
     setPadError(null);
     a.setError(null);
   };
-  const confirm = () => {
+  const confirm = async () => {
     if (!agreed) return setPadError("Tick the box to confirm you have read and agree to this agreement.");
-    const sig = pad.current?.export();
-    if (!sig) return;
+    setPreparing(true);
+    const sig = await pad.current?.export().finally(() => setPreparing(false));
+    if (!sig || !pad.current) return;
     if (!sig.ok) return setPadError(sig.error);
     setPadError(null);
     a.run(() => signAgreement({ agreementId, signatoryId, method: sig.method, image: sig.png, agreed: true }), close);
@@ -54,7 +56,7 @@ export function SignButton({ agreementId, signatoryId, title, signerName }: { ag
         actions={
           <>
             <Button onClick={close}>Cancel</Button>
-            <Button variant="primary" pending={a.pending} icon={<Check {...iconProps} />} onClick={confirm}>
+            <Button variant="primary" pending={preparing || a.pending} icon={<Check {...iconProps} />} onClick={confirm}>
               Confirm signature
             </Button>
           </>

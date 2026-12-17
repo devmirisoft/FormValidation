@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import localFont from "next/font/local";
 import SignaturePadLib from "signature_pad";
 import { Eraser, PenLine, Type, Undo2 } from "lucide-react";
 import { Button } from "./Button";
@@ -8,7 +9,7 @@ import { iconProps, input, label as labelClass } from "./styles";
 
 export type SignatureMethod = "DRAWN" | "TYPED";
 export type SignatureResult = { ok: true; png: string; method: SignatureMethod } | { ok: false; error: string };
-export type SignaturePadHandle = { export: () => SignatureResult };
+export type SignaturePadHandle = { export: () => Promise<SignatureResult> };
 
 /** Padding around the trimmed strokes, in CSS px. */
 const PAD = 8;
@@ -16,8 +17,43 @@ const MIN_STROKES = 2;
 const MIN_W = 40;
 const MIN_H = 15;
 const TYPED_SIZE = 40;
-// System script faces only: nothing is downloaded, and the font only ever ends up inside the signature PNG.
-const SIGNATURE_FONT = `"Segoe Script", "Brush Script MT", "Snell Roundhand", "Apple Chancery", cursive`;
+const signatureFont = localFont({
+  src: "./fonts/Allura-Regular.ttf",
+  weight: "400",
+  preload: false,
+  adjustFontFallback: false,
+});
+
+async function renderTypedSignature(name: string, color: string): Promise<SignatureResult> {
+  if (name.length < 2) return { ok: false, error: "Type your full name." };
+  const font = `${TYPED_SIZE}px ${signatureFont.style.fontFamily}`;
+  try {
+    const faces = await document.fonts.load(font, "Aa");
+    if (faces.length === 0) throw new Error("Signature font is unavailable.");
+  } catch {
+    return { ok: false, error: "The signature font couldn't load. Try again or draw your signature." };
+  }
+  const out = document.createElement("canvas");
+  const ctx = out.getContext("2d");
+  if (!ctx) return { ok: false, error: "Your browser can't create the signature image." };
+  ctx.font = font;
+  const ink = ctx.measureText(name);
+  if (ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft <= 0 ||
+      ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent <= 0) {
+    return { ok: false, error: "Type your full name." };
+  }
+
+  const ratio = Math.max(window.devicePixelRatio || 1, 1);
+  const w = Math.max(MIN_W, Math.ceil(ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight) + 2 * PAD);
+  const h = Math.max(MIN_H, Math.ceil(ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent) + 2 * PAD);
+  out.width = Math.ceil(w * ratio);
+  out.height = Math.ceil(h * ratio);
+  ctx.scale(ratio, ratio);
+  ctx.font = font; // Resizing resets the canvas context.
+  ctx.fillStyle = color;
+  ctx.fillText(name, PAD + ink.actualBoundingBoxLeft, PAD + ink.actualBoundingBoxAscent);
+  return { ok: true, png: out.toDataURL("image/png"), method: "TYPED" };
+}
 
 /**
  * Draw (mouse, touch, pen) or type a signature; export() returns a PNG trimmed to the ink.
@@ -29,6 +65,8 @@ export function SignaturePad({ ref, defaultName = "", label = "Signature" }: { r
   const [mode, setMode] = useState<"draw" | "type">("draw");
   const [strokes, setStrokes] = useState(0);
   const [typed, setTyped] = useState(defaultName);
+  const [preview, setPreview] = useState<{ name: string; png: string }>();
+  const typedName = typed.trim();
   const id = useId();
 
   useEffect(() => {
@@ -64,6 +102,16 @@ export function SignaturePad({ ref, defaultName = "", label = "Signature" }: { r
     };
   }, []);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (mode !== "type" || !canvas || typedName.length < 2) return;
+    let active = true;
+    void renderTypedSignature(typedName, getComputedStyle(canvas).color).then((image) => {
+      if (active && image.ok) setPreview({ name: typedName, png: image.png });
+    });
+    return () => { active = false; };
+  }, [mode, typedName]);
+
   const undo = () => {
     const pad = padRef.current;
     if (!pad) return;
@@ -78,30 +126,11 @@ export function SignaturePad({ ref, defaultName = "", label = "Signature" }: { r
   };
 
   useImperativeHandle(ref, () => ({
-    export(): SignatureResult {
+    async export(): Promise<SignatureResult> {
       const canvas = canvasRef.current;
       if (!canvas) return { ok: false, error: "The signature box isn't ready. Reload the page and try again." };
       const color = getComputedStyle(canvas).color;
-      if (mode === "type") {
-        const name = typed.trim();
-        if (name.length < 2) return { ok: false, error: "Type your full name." };
-        const ratio = Math.max(window.devicePixelRatio || 1, 1);
-        const font = `${TYPED_SIZE}px ${SIGNATURE_FONT}`;
-        const out = document.createElement("canvas");
-        const ctx = out.getContext("2d");
-        if (!ctx) return { ok: false, error: "Your browser can't create the signature image." };
-        ctx.font = font;
-        const w = Math.ceil(ctx.measureText(name).width) + PAD * 2;
-        const h = Math.ceil(TYPED_SIZE * 1.5) + PAD * 2;
-        out.width = w * ratio;
-        out.height = h * ratio;
-        ctx.scale(ratio, ratio);
-        ctx.font = font; // resizing resets the context
-        ctx.fillStyle = color;
-        ctx.textBaseline = "middle";
-        ctx.fillText(name, PAD, h / 2);
-        return { ok: true, png: out.toDataURL("image/png"), method: "TYPED" };
-      }
+      if (mode === "type") return renderTypedSignature(typedName, color);
 
       const data = padRef.current?.toData() ?? [];
       const points = data.flatMap((g) => g.points);
@@ -172,16 +201,16 @@ export function SignaturePad({ ref, defaultName = "", label = "Signature" }: { r
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             autoComplete="name"
+            maxLength={120}
             placeholder="Your full name"
             className={input}
           />
-          <p
-            aria-hidden
-            className="flex h-20 items-center overflow-hidden rounded-control border border-slate-300 bg-white px-4 text-3xl text-slate-900"
-            style={{ fontFamily: SIGNATURE_FONT }}
-          >
-            {typed}
-          </p>
+          <div className="flex h-20 items-center rounded-control border border-slate-300 bg-white px-3">
+            {preview && preview.name === typedName && (
+              // eslint-disable-next-line @next/next/no-img-element -- exact PNG preview generated from the signature canvas
+              <img src={preview.png} alt="Typed signature preview" className="max-h-full max-w-full object-contain" />
+            )}
+          </div>
         </div>
       )}
     </div>
