@@ -51,10 +51,10 @@ type Totals = {
 /** Omsons letterhead shared by every accounts document. */
 export function Letterhead({ company, title, meta }: { company: CompanySettings | null; title: string; meta: [string, ReactNode][] }) {
   return (
-    <header className="flex items-start justify-between gap-6 border-b border-slate-400 pb-3">
-      <div className="flex items-start gap-3">
-        <Image src="/omsons-logo.png" alt="Omsons" width={48} height={48} className="h-12 w-12 object-contain" loading="eager" />
-        <div>
+    <header className="flex flex-col gap-3 border-b border-slate-400 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6 print:flex-row print:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <Image src="/omsons-logo.png" alt="Omsons" width={48} height={48} className="h-12 w-12 shrink-0 object-contain" loading="eager" />
+        <div className="min-w-0 wrap-anywhere">
           <p className="text-base font-semibold tracking-wide">{company?.legalName ?? "OMSONS GLASSWARE PVT. LTD."}</p>
           {company && (
             <div className="mt-0.5 text-slate-700">
@@ -65,9 +65,9 @@ export function Letterhead({ company, title, meta }: { company: CompanySettings 
           )}
         </div>
       </div>
-      <div className="text-right">
+      <div className="sm:shrink-0 sm:text-right print:shrink-0 print:text-right">
         <p className="text-base font-semibold">{title}</p>
-        <dl className="mt-1 grid grid-cols-[auto_auto] justify-end gap-x-3 gap-y-0.5 tabular-nums">
+        <dl className="mt-1 grid grid-cols-[auto_auto] justify-start gap-x-3 gap-y-0.5 tabular-nums sm:justify-end print:justify-end">
           {meta.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-slate-600">{k}</dt>

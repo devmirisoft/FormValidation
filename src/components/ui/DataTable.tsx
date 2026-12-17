@@ -9,6 +9,8 @@ export type Column<T> = {
   header: string;
   /** Numbers and money go right, with tabular-nums. */
   align?: "left" | "right";
+  /** Optional cell visibility and layout classes, shared by header and body. */
+  className?: string;
   cell: (row: T) => ReactNode;
   /** Makes the title a sort link; dir is this column's current sort. */
   sort?: { href: string; dir: "asc" | "desc" | null };
@@ -39,23 +41,24 @@ type Props<T> = {
   empty: ReactNode;
   /** Above the table: global search, "Clear filters", the small-screen "Filters" button. */
   toolbar?: ReactNode;
+  toolbarClassName?: string;
   /** For the count bottom right: ["customer", "customers"] → "3 customers" / "1–25 of 132 customers". */
   noun: Noun;
   pagination?: Pagination;
 };
 
 /** ui_design.md §5 table: white card, 44px rows, no stripes, count + pagination bottom right. Server component. */
-export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, toolbar, noun, pagination }: Props<T>) {
+export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, toolbar, toolbarClassName, noun, pagination }: Props<T>) {
   const hasFilters = columns.some((c) => c.filter);
   const hasFooter = rows.length > 0 && columns.some((c) => c.footer !== undefined);
   return (
     <div className={`${card} overflow-hidden`}>
-      {toolbar && <div className="border-b border-slate-200 p-4">{toolbar}</div>}
+      {toolbar && <div className={`border-b border-slate-200 p-4 ${toolbarClassName ?? ""}`}>{toolbar}</div>}
       {rows.length === 0 && !hasFilters ? (
         empty
       ) : (
         <div className="relative overflow-x-auto">
-          {/* Cells never wrap (rows stay 44px); narrow screens scroll the table inside the card. */}
+          {/* Columns can override the default single-line cells. Wider tables scroll inside the card. */}
           <table className="w-full text-sm whitespace-nowrap">
             <caption className="sr-only">{caption}</caption>
             <thead className="border-b border-slate-200 bg-slate-50 text-left">
@@ -65,7 +68,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, t
                     key={c.key}
                     scope="col"
                     aria-sort={c.sort?.dir === "asc" ? "ascending" : c.sort?.dir === "desc" ? "descending" : undefined}
-                    className={`${tableHeadCell} ${c.align === "right" ? "text-right" : ""}`}
+                    className={`${tableHeadCell} ${c.align === "right" ? "text-right" : ""} ${c.className ?? ""}`}
                   >
                     {c.filter ? (
                       <>
@@ -98,7 +101,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, t
                       const align = c.align === "right" ? "text-right tabular-nums" : "text-left";
                       if (i === 0) {
                         return (
-                          <th key={c.key} scope="row" className={`px-4 font-normal text-slate-700 ${align}`}>
+                          <th key={c.key} scope="row" className={`px-4 font-normal text-slate-700 ${align} ${c.className ?? ""}`}>
                             {href ? (
                               // The ::after overlay stretches the link over the whole row.
                               <Link href={href} className={`rounded-sm after:absolute after:inset-0 after:content-[''] ${focusRing}`}>
@@ -111,7 +114,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, t
                         );
                       }
                       return (
-                        <td key={c.key} className={`px-4 text-slate-700 ${align}`}>
+                        <td key={c.key} className={`px-4 text-slate-700 ${align} ${c.className ?? ""}`}>
                           {c.cell(row)}
                         </td>
                       );
@@ -127,9 +130,9 @@ export function DataTable<T>({ caption, columns, rows, rowKey, rowHref, empty, t
                   {columns.map((c, i) => {
                     const align = c.align === "right" ? "text-right tabular-nums" : "text-left";
                     return i === 0 ? (
-                      <th key={c.key} scope="row" className={`px-4 font-semibold ${align}`}>{c.footer}</th>
+                      <th key={c.key} scope="row" className={`px-4 font-semibold ${align} ${c.className ?? ""}`}>{c.footer}</th>
                     ) : (
-                      <td key={c.key} className={`px-4 ${align}`}>{c.footer}</td>
+                      <td key={c.key} className={`px-4 ${align} ${c.className ?? ""}`}>{c.footer}</td>
                     );
                   })}
                 </tr>

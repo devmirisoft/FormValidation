@@ -105,8 +105,8 @@ async function CustomerPage({
         }
       />
 
-      <nav aria-label="Customer sections" className="mb-6 overflow-x-auto border-b border-slate-200">
-        <ul className="flex gap-6">
+      <nav aria-label="Customer sections" className="mb-6 border-b border-slate-200">
+        <ul className="flex flex-wrap gap-x-6">
           {tabs.map((t) => (
             <li key={t.key}>
               <Link

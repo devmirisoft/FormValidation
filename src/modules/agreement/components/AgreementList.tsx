@@ -60,6 +60,7 @@ export async function AgreementList({ user, customerId, filters }: { user: Scope
             </div>
           ) : undefined
         }
+        toolbarClassName={filtered ? undefined : "md:hidden"}
         rows={rows}
         rowKey={(r) => r.id}
         rowHref={(r) => `${base}/${r.id}`}
@@ -84,15 +85,51 @@ export async function AgreementList({ user, customerId, filters }: { user: Scope
           )
         }
         columns={[
-          { key: "number", header: "Number", filter: <FilterCell def={defs.number} />, cell: (r) => <span className="font-medium text-slate-900 tabular-nums">{r.number}</span> },
-          { key: "type", header: "Type", filter: <FilterCell def={defs.type} />, cell: (r) => TYPE_LABELS[r.type] },
-          { key: "title", header: "Title", filter: <FilterCell def={defs.title} />, cell: (r) => <span className="block max-w-xs truncate">{r.title}</span> },
-          { key: "version", header: "Version", align: "right", cell: (r) => r.version },
+          {
+            key: "number",
+            header: "Agreement",
+            filter: <FilterCell def={defs.number} />,
+            cell: (r) => (
+              <>
+                <span className="hidden font-medium text-slate-900 tabular-nums md:inline">{r.number}</span>
+                <span className="block py-2 whitespace-normal md:hidden">
+                  <span className="block font-medium text-slate-900">{r.title}</span>
+                  <span className="block text-xs text-slate-500 tabular-nums">{r.number} v{r.version} · {TYPE_LABELS[r.type]}</span>
+                  <AgreementDates sent={r.sentAt} completed={r.completedAt} />
+                </span>
+              </>
+            ),
+          },
+          { key: "type", header: "Type", className: "hidden md:table-cell", filter: <FilterCell def={defs.type} />, cell: (r) => TYPE_LABELS[r.type] },
+          {
+            key: "title",
+            header: "Title",
+            className: "hidden md:table-cell",
+            filter: <FilterCell def={defs.title} />,
+            cell: (r) => (
+              <div className="max-w-xs py-2 whitespace-normal">
+                {r.title}
+                <AgreementDates sent={r.sentAt} completed={r.completedAt} />
+              </div>
+            ),
+          },
+          { key: "version", header: "Version", className: "hidden md:table-cell", align: "right", cell: (r) => r.version },
           { key: "status", header: "Status", filter: <FilterCell def={defs.status} />, cell: (r) => <AgreementStatusBadge status={r.status} /> },
-          { key: "sent", header: "Sent", align: "right", cell: (r) => (r.sentAt ? formatDate(r.sentAt) : "—") },
-          { key: "completed", header: "Completed", align: "right", cell: (r) => (r.completedAt ? formatDate(r.completedAt) : "—") },
+          { key: "sent", header: "Sent", className: "hidden xl:table-cell", align: "right", cell: (r) => (r.sentAt ? formatDate(r.sentAt) : "—") },
+          { key: "completed", header: "Completed", className: "hidden xl:table-cell", align: "right", cell: (r) => (r.completedAt ? formatDate(r.completedAt) : "—") },
         ]}
       />
     </FiltersProvider>
+  );
+}
+
+
+function AgreementDates({ sent, completed }: { sent: Date | null; completed: Date | null }) {
+  if (!sent && !completed) return null;
+  return (
+    <span className="mt-1 block text-xs text-slate-500 tabular-nums xl:hidden">
+      {sent && <span className="block">Sent {formatDate(sent)}</span>}
+      {completed && <span className="block">Completed {formatDate(completed)}</span>}
+    </span>
   );
 }

@@ -53,3 +53,5 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 Create a dedicated local PostgreSQL database with a name ending in `_test` and set `DATABASE_URL_TEST` in `.env`. See `.env.example` for the URL format. Install Chromium with `npx playwright-core install chromium-headless-shell`, then run `npm run test:e2e`. Set `E2E_CHROMIUM_PATH` if you use a system Chromium.
 
 Each run starts its own app and applies all migrations and seed fixtures to a fresh schema in the test database. The runner removes that schema and its temporary uploads after the run.
+
+To refresh the agreement screenshots at 375, 768 and 1440 px, run `E2E_SCREENSHOT_DIR=artifacts/agreements npm run test:e2e`.

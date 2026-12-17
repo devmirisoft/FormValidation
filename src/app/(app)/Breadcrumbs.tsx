@@ -27,9 +27,10 @@ export function Breadcrumbs({ pathname }: { pathname: string }) {
       <ol className="flex items-center gap-1.5 text-sm">
         {trail.map(({ href, label }, index) => {
           const last = index === trail.length - 1;
+          const previous = index === trail.length - 2;
           return (
-            <li key={index} className="flex min-w-0 items-center gap-1.5">
-              {index > 0 && <span className="shrink-0 text-slate-300" aria-hidden>/</span>}
+            <li key={index} className={`${last || previous ? "flex" : "hidden lg:flex"} min-w-0 items-center gap-1.5 ${last ? "max-w-[75%] shrink-0" : ""}`}>
+              {index > 0 && <span className={`shrink-0 text-slate-300 ${previous ? "hidden lg:inline" : ""}`} aria-hidden>/</span>}
               {last ? (
                 <span aria-current="page" title={label} className="truncate font-medium text-slate-900">{label}</span>
               ) : href ? (

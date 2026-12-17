@@ -114,15 +114,12 @@ export type EditorProps = {
   customerSigners: CustomerSigner[];
 };
 
-let nextKey = 0;
-const withKey = (s: DraftSignatory): Row => ({ ...s, key: nextKey++ });
-
 export function AgreementForm({ agreement, values, omsons, customerSigners }: EditorProps) {
   const router = useRouter();
   const [type, setType] = useState(agreement.type);
   const [title, setTitle] = useState(agreement.title);
   const [source, setSource] = useState(agreement.bodyHtml);
-  const [rows, setRows] = useState<Row[]>(() => agreement.signatories.map(withKey));
+  const [rows, setRows] = useState<Row[]>(() => agreement.signatories.map((signatory, key) => ({ ...signatory, key })));
   const [previewSource, setPreviewSource] = useState(agreement.bodyHtml);
   const [confirmSend, setConfirmSend] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -134,6 +131,7 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
   const gutterRef = useRef<HTMLDivElement>(null);
   const tabEscape = useRef(false);
   const dragFrom = useRef<number | null>(null);
+  const nextSignatoryKey = useRef(agreement.signatories.length);
 
   const base = `/customers/${agreement.customerId}/agreements/${agreement.id}`;
   const payload = () => ({
@@ -237,14 +235,16 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
     const u = omsons.find((x) => x.id === userId);
     update(i, { userId: u?.id ?? null, name: u?.name ?? rows[i].name, contactId: null });
   };
-  const addRow = (party: DraftSignatory["party"]) =>
-    setRows((r) => [...r, withKey({ party, name: "", designation: "", contactId: null, userId: null })]);
+  const addRow = (party: DraftSignatory["party"]) => {
+    const key = nextSignatoryKey.current++;
+    setRows((r) => [...r, { key, party, name: "", designation: "", contactId: null, userId: null }]);
+  };
 
   const pending = a.pending || sendAction.pending;
   const status = autoSaving ? "Saving…" : dirty ? "Unsaved changes" : savedAt ? `Saved at ${savedAt}` : "All changes saved";
 
   return (
-    <div className="pb-24">
+    <div>
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Left: source */}
         <section aria-labelledby="source-heading" className="min-w-0 space-y-4">
@@ -352,7 +352,7 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
               </InlineMessage>
             )}
           </div>
-          <div className="mt-2 h-[640px] overflow-auto rounded-card bg-slate-100 p-4 sm:p-6">
+          <div className="mt-2 rounded-card bg-slate-100 p-4 sm:p-6 lg:max-h-[640px] lg:overflow-auto">
             <AgreementDocument
               html={preview.html}
               signatures={rows.map((r, i) => ({ key: String(r.key), party: r.party, order: i, name: r.name, designation: r.designation }))}
@@ -469,7 +469,7 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
       </section>
 
       {/* Sticky footer */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white lg:pl-60 print:hidden">
+      <div className="-mx-4 mt-6 border-t border-slate-200 bg-white sm:-mx-6 lg:sticky lg:bottom-0 lg:z-20 print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0 text-sm text-slate-500" aria-live="polite">
             {autoError || a.errorText ? <InlineMessage tone="danger">{autoError ?? a.errorText}</InlineMessage> : status}

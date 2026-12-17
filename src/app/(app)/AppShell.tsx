@@ -123,10 +123,10 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
 
           <div className="min-w-0 flex-1"><Breadcrumbs key={pathname} pathname={pathname} /></div>
 
-          <form action="/projects" role="search" className="relative hidden md:block">
+          <form action="/projects" role="search" className="relative hidden w-44 shrink-0 md:block xl:w-64">
             <label htmlFor="global-search" className="sr-only">Search projects</label>
             <Search {...iconProps} className="pointer-events-none absolute top-2.5 left-2.5 text-slate-400" />
-            <input id="global-search" name="q" type="search" placeholder="Search projects" className={`${input} w-64 pl-8`} />
+            <input id="global-search" name="q" type="search" placeholder="Search projects" className={`${input} pl-8`} />
           </form>
 
           <Link
