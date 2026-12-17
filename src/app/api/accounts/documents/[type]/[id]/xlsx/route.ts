@@ -26,8 +26,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/accounts/doc
   const wb = new ExcelJS.Workbook();
   wb.creator = "Omsons Filter Validation";
   const ws = wb.addWorksheet("Statement");
-  ws.addRow([`Statement of account: ${ledger.dealer.name}`]).font = { size: 14, bold: true };
-  ws.addRow(["Dealer code", ledger.dealer.dealerCode]);
+  ws.addRow([`Statement of account: ${ledger.customer.name}`]).font = { size: 14, bold: true };
+  ws.addRow(["Customer code", ledger.customer.customerCode]);
   ws.addRow(["Period", `${from ? formatDate(excelDay(from)) : "Beginning"} to ${to ? formatDate(excelDay(to)) : "today"}`]);
   ws.addRow([]);
   const head = ws.addRow(["Date", "Type", "Reference", "Narration", "Project", "Due date", "Debit", "Credit", "Balance"]);
@@ -49,7 +49,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/accounts/doc
   [1, 6].forEach((c) => (ws.getColumn(c).numFmt = "d mmm yyyy"));
   [12, 16, 18, 40, 12, 12, 14, 14, 16].forEach((w, i) => (ws.getColumn(i + 1).width = w));
 
-  const filename = `statement-${ledger.dealer.dealerCode.replace(/[^A-Za-z0-9-]+/g, "-")}.xlsx`;
+  const filename = `statement-${ledger.customer.customerCode.replace(/[^A-Za-z0-9-]+/g, "-")}.xlsx`;
   return new Response(new Uint8Array(await wb.xlsx.writeBuffer()), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

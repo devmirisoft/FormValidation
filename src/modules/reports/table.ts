@@ -117,7 +117,7 @@ const studyName = (s: string) => (STUDY_LABELS[s as Study] ?? s).replace(/ study
 /** Columns of every project list. Closed and PO value wait for Final Closure and Accounts. */
 const LIST_COLUMNS: ListColumn[] = [
   { key: "number", header: "Request no.", numeric: false, sort: "number", cell: (r) => ({ t: "text", v: r.number }) },
-  { key: "dealer", header: "Dealer", numeric: false, sort: "dealer", cell: (r) => ({ t: "text", v: r.dealer }) },
+  { key: "customer", header: "Customer", numeric: false, sort: "customer", cell: (r) => ({ t: "text", v: r.customer }) },
   { key: "product", header: "Test product", numeric: false, sort: "product", wide: true, cell: (r) => ({ t: "text", v: r.product }) },
   {
     key: "filterType",

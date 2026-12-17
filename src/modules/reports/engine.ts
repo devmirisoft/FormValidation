@@ -3,8 +3,8 @@
 import type { BarDatum } from "@/src/components/ui/BarChart";
 import { Prisma, type ProjectStage, type Role } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
-import { dealerScopeSql, dealerScopeWhere, type ScopeUser } from "@/src/lib/scope";
-import { listFilterStaff } from "@/src/modules/dealers/queries";
+import { customerScopeSql, customerScopeWhere, type ScopeUser } from "@/src/lib/scope";
+import { listFilterStaff } from "@/src/modules/customers/queries";
 import { addDays, istDayStartUtc, RANGE_KEYS, rangeCaption, resolveRange, todayIst, type DateRange } from "./dates";
 import { LIST_REPORT_ID, REPORTS, type GroupedReport, type ReportDefinition } from "./definitions";
 import {
@@ -42,7 +42,7 @@ export type GroupRow = { key: string; label: string; shortLabel?: string; values
 export type ListRow = {
   id: string;
   number: string;
-  dealer: string;
+  customer: string;
   product: string | null;
   filterType: string | null;
   studies: string[];
@@ -66,10 +66,10 @@ export type ReportResult = { status: "unavailable"; modules: PendingModule[] } |
 
 export const MAX_EXPORT_ROWS = 50_000;
 export const LIST_PAGE_SIZE = 50;
-export const LIST_SORTS = ["number", "dealer", "product", "filterType", "stage", "submitted", "staff"] as const;
+export const LIST_SORTS = ["number", "customer", "product", "filterType", "stage", "submitted", "staff"] as const;
 const LIST_ORDER: Record<(typeof LIST_SORTS)[number], Prisma.Sql> = {
   number: Prisma.sql`p.number`,
-  dealer: Prisma.sql`d.name`,
+  customer: Prisma.sql`d.name`,
   product: Prisma.sql`p."testProductName"`,
   filterType: Prisma.sql`p."filterType"`,
   stage: Prisma.sql`p.stage`,
@@ -95,8 +95,8 @@ function validValue(dim: Dimension, v: string): boolean {
 }
 
 /**
- * Untrusted search params → a query. Filters on dimensions the role may not use (e.g. dealer or state for a
- * DEALER, staff for QC Head) are dropped, as are values that can't exist.
+ * Untrusted search params → a query. Filters on dimensions the role may not use (e.g. customer or state for a
+ * CUSTOMER, staff for QC Head) are dropped, as are values that can't exist.
  */
 export function parseQuery(def: ReportDefinition, role: Role, sp: SearchParams, today = todayIst()): ReportQuery {
   const rangeKey = def.asOfToday ? "all" : (pick(one(sp.range), RANGE_KEYS) ?? def.defaultRange);
@@ -174,10 +174,10 @@ export function pendingFor(def: ReportDefinition, q: ReportQuery): PendingModule
 
 // ---- SQL ------------------------------------------------------------------------------------------
 
-/** Every report query: aliases p (Project), d (Dealer), rf (RequestForm), s (dealer's assigned staff). */
+/** Every report query: aliases p (Project), d (Customer), rf (RequestForm), s (customer's assigned staff). */
 const FROM = Prisma.sql`
   FROM "Project" p
-  JOIN "Dealer" d ON d.id = p."dealerId"
+  JOIN "Customer" d ON d.id = p."customerId"
   JOIN "RequestForm" rf ON rf."projectId" = p.id
   LEFT JOIN "User" s ON s.id = d."assignedStaffId"`;
 
@@ -197,7 +197,7 @@ function filterSql(dim: Dimension, value: string, ctx: SqlContext): Prisma.Sql {
 /** Scope + submitted requests only (drafts never count) + period on the date basis + filters. */
 async function whereSql(user: ScopeUser, def: ReportDefinition, q: ReportQuery, ctx: SqlContext, extra: Filters = {}) {
   const parts: Prisma.Sql[] = [
-    await dealerScopeSql(user),
+    await customerScopeSql(user),
     Prisma.sql`rf."submittedAt" IS NOT NULL`,
     Prisma.sql`${ctx.basis} IS NOT NULL`,
     Prisma.sql`${ctx.basis} < ${istDayStartUtc(addDays(q.range.to, 1))}::timestamp`,
@@ -356,7 +356,7 @@ async function runList(user: ScopeUser, def: ReportDefinition, q: ReportQuery, o
   const dir = Prisma.raw(sort ? (o.dir === "desc" ? "DESC" : "ASC") : "DESC");
   const [rows, [count]] = await Promise.all([
     db.$queryRaw<ListRow[]>(Prisma.sql`
-      SELECT p.id, p.number, d.name AS dealer, ${tidy(Prisma.sql`p."testProductName"`)} AS product,
+      SELECT p.id, p.number, d.name AS customer, ${tidy(Prisma.sql`p."testProductName"`)} AS product,
         p."filterType" AS "filterType", p.studies, p.stage::text AS stage, rf."submittedAt" AS submitted,
         s.name AS staff, ${DIMENSIONS.outcome.pending ? Prisma.sql`NULL` : DIMENSIONS.outcome.group(ctx)} AS outcome
       ${FROM} ${where}
@@ -389,7 +389,7 @@ export async function countListRows(user: ScopeUser, def: ReportDefinition, q: R
 // ---- Filter options and descriptions --------------------------------------------------------------
 
 export type FilterOptions = {
-  dealers: Value[] | null;
+  customers: Value[] | null;
   staff: Value[] | null;
   states: Value[] | null;
   regions: Value[] | null;
@@ -398,11 +398,11 @@ export type FilterOptions = {
 /** Choices for the filter bar, within the user's scope. null = the role doesn't get that filter. */
 export async function loadFilterOptions(user: ScopeUser): Promise<FilterOptions> {
   const usable = (id: DimensionId) => dimensionUsableBy(DIMENSIONS[id], user.role);
-  const [dealers, staff, regionStates] = await Promise.all([
-    usable("dealer")
+  const [customers, staff, regionStates] = await Promise.all([
+    usable("customer")
       ? (async () =>
-          db.dealer.findMany({
-            where: await dealerScopeWhere(user),
+          db.customer.findMany({
+            where: await customerScopeWhere(user),
             select: { id: true, name: true, state: true, type: true },
             orderBy: { name: "asc" },
           }))()
@@ -410,11 +410,11 @@ export async function loadFilterOptions(user: ScopeUser): Promise<FilterOptions>
     usable("assignedStaff") ? listFilterStaff(user) : null,
     usable("region") ? db.regionState.findMany() : null,
   ]);
-  const states = dealers && [...new Set(dealers.map((d) => d.state.trim()).filter(Boolean))].sort();
+  const states = customers && [...new Set(customers.map((d) => d.state.trim()).filter(Boolean))].sort();
   const regionByState = new Map(regionStates?.map((r) => [r.state, r.region]));
-  const regions = dealers && new Set(dealers.map((d) => regionOf(d.type, d.state, regionByState)));
+  const regions = customers && new Set(customers.map((d) => regionOf(d.type, d.state, regionByState)));
   return {
-    dealers: dealers?.map((d) => ({ key: d.id, label: d.name })) ?? null,
+    customers: customers?.map((d) => ({ key: d.id, label: d.name })) ?? null,
     // A filter with one choice (an SM without a team) filters nothing.
     staff: staff && staff.length > 1 ? staff.map((s) => ({ key: s.id, label: s.name })) : null,
     states: usable("state") && states ? states.map((s) => ({ key: s, label: s })) : null,
@@ -422,12 +422,12 @@ export async function loadFilterOptions(user: ScopeUser): Promise<FilterOptions>
   };
 }
 
-/** Label of a filter value: names for dealer and staff ids (within the user's scope), else the dimension's label. */
+/** Label of a filter value: names for customer and staff ids (within the user's scope), else the dimension's label. */
 async function filterValueLabel(user: ScopeUser, id: DimensionId, value: string): Promise<string> {
   if (value === NONE) return "Not set";
-  if (id === "dealer") {
-    const dealer = await db.dealer.findFirst({ where: { AND: [await dealerScopeWhere(user), { id: value }] }, select: { name: true } });
-    return dealer?.name ?? "Unknown dealer";
+  if (id === "customer") {
+    const customer = await db.customer.findFirst({ where: { AND: [await customerScopeWhere(user), { id: value }] }, select: { name: true } });
+    return customer?.name ?? "Unknown customer";
   }
   if (id === "assignedStaff") return (await listFilterStaff(user)).find((s) => s.id === value)?.name ?? "Unknown staff";
   return labelOfKey(DIMENSIONS[id], value);

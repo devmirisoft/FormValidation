@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { CompanySettingsForm } from "@/src/modules/accounts/components/CompanySettingsForm";
 import { getCompanySettings } from "@/src/modules/accounts/queries";
 

@@ -3,14 +3,14 @@
 import { Prisma } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
 import { notify, sendEmails, type PendingEmail } from "@/src/lib/notify";
-import { formatINR } from "@/src/modules/dealers/options";
+import { formatINR } from "@/src/modules/customers/options";
 import { todayIst } from "@/src/modules/reports/dates";
 import {
   ActionError,
   accountsSession,
   attempt,
   audit,
-  dealerUserIds,
+  customerUserIds,
   fail,
   fromZod,
   inTx,
@@ -25,7 +25,7 @@ import { purchaseOrderSchema, reviewSchema } from "./schema";
 
 const NOT_FOUND = "This purchase order doesn't exist or isn't in your scope.";
 
-/** The dealer uploads their PO (or staff record one they received) once the quotation is accepted. */
+/** The customer uploads their PO (or staff record one they received) once the quotation is accepted. */
 export async function submitPurchaseOrder(formData: FormData): Promise<ActionResult> {
   const { user, ctx } = await accountsSession("create");
   const input = purchaseOrderSchema.safeParse(Object.fromEntries(["projectId", "poNumber", "poDate", "amount"].map((k) => [k, formData.get(k) ?? ""])));
@@ -49,16 +49,16 @@ export async function submitPurchaseOrder(formData: FormData): Promise<ActionRes
       const file = await tx.uploadedFile.create({ data: { ...stored, uploadedById: user.id } });
       const row = await tx.purchaseOrder.create({
         data: {
-          projectId: project.id, dealerId: project.dealer.id, poNumber: po.poNumber, poDate: new Date(`${po.poDate}T00:00:00Z`),
+          projectId: project.id, customerId: project.customer.id, poNumber: po.poNumber, poDate: new Date(`${po.poDate}T00:00:00Z`),
           amount: po.amount, fileId: file.id, uploadedById: user.id,
         },
       });
       await audit(tx, ctx, "PO_SUBMITTED", "PurchaseOrder", row.id, {
         projectId: project.id, before: null, after: { status: "SUBMITTED", poNumber: po.poNumber, amount: po.amount },
       });
-      if (user.role === "DEALER") {
-        emails = await notify(tx, [project.dealer.assignedStaffId], {
-          title: `${project.dealer.name} uploaded PO ${po.poNumber} for ${project.number}`,
+      if (user.role === "CUSTOMER") {
+        emails = await notify(tx, [project.customer.assignedStaffId], {
+          title: `${project.customer.name} uploaded PO ${po.poNumber} for ${project.number}`,
           body: formatINR(po.amount),
           href: `/projects/${project.id}/accounts`,
         });
@@ -78,7 +78,7 @@ export async function submitPurchaseOrder(formData: FormData): Promise<ActionRes
   };
 }
 
-/** Accepting moves the project to "PO received". Rejecting needs a reason the dealer sees. */
+/** Accepting moves the project to "PO received". Rejecting needs a reason the customer sees. */
 export async function reviewPurchaseOrder(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await accountsSession("edit");
   if (!isInternal(user)) return fail("Only Omsons staff can review purchase orders.");
@@ -105,7 +105,7 @@ export async function reviewPurchaseOrder(raw: unknown): Promise<ActionResult> {
         await tx.project.update({ where: { id: project.id }, data: { stage: "PO_RECEIVED" } });
         await audit(tx, ctx, "PROJECT_STAGE_CHANGED", "Project", project.id, { before: { stage }, after: { stage: "PO_RECEIVED" }, cause: `PO ${po.poNumber}` });
       }
-      emails = await notify(tx, await dealerUserIds(tx, project.dealer.id), {
+      emails = await notify(tx, await customerUserIds(tx, project.customer.id), {
         title: `Purchase order ${po.poNumber} was ${status === "ACCEPTED" ? "accepted" : "rejected"}`,
         body: note,
         href: `/projects/${project.id}/accounts`,
@@ -116,5 +116,5 @@ export async function reviewPurchaseOrder(raw: unknown): Promise<ActionResult> {
   if (!result.ok) return result;
   await sendEmails(emails);
   refresh(project.id);
-  return { ok: true, message: status === "ACCEPTED" ? "Purchase order accepted. The project is now at PO received." : "Purchase order rejected. The dealer has been told why." };
+  return { ok: true, message: status === "ACCEPTED" ? "Purchase order accepted. The project is now at PO received." : "Purchase order rejected. The customer has been told why." };
 }

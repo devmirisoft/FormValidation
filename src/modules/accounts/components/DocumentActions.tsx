@@ -6,7 +6,7 @@ import { Button, type ButtonVariant } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { iconProps } from "@/src/components/ui/styles";
-import { useAction } from "@/src/modules/dealers/components/ActionButtons";
+import { useAction } from "@/src/modules/customers/components/ActionButtons";
 import { ReasonButton } from "@/src/modules/request-form/components/RequestActions";
 import type { ActionResult } from "../access";
 import { cancelProforma, issueProforma } from "../proforma";
@@ -67,11 +67,11 @@ export function ConfirmButton({
 export function SendQuotationButton({ quotationId, label, warning }: { quotationId: string; label: string; warning: string | null }) {
   return (
     <ConfirmButton
-      label="Send to dealer"
+      label="Send to customer"
       variant="primary"
       icon={<Send {...iconProps} />}
       title={`Send quotation ${label}?`}
-      description="The dealer is notified and can accept, reject or ask for a revision. A sent quotation can't be edited; you can revise it into a new version."
+      description="The customer is notified and can accept, reject or ask for a revision. A sent quotation can't be edited; you can revise it into a new version."
       confirmLabel="Send quotation"
       run={() => sendQuotation({ quotationId })}
     >
@@ -100,7 +100,7 @@ export function CancelQuotationButton({ quotationId, label }: { quotationId: str
       icon={<Ban {...iconProps} />}
       variant="destructive"
       title={`Cancel ${label}?`}
-      description="Nothing is deleted: the quotation stays viewable, marked cancelled. If it was sent, the dealer is told."
+      description="Nothing is deleted: the quotation stays viewable, marked cancelled. If it was sent, the customer is told."
       fieldLabel="Reason"
       fieldKey="reason"
       confirmLabel="Cancel quotation"
@@ -110,7 +110,7 @@ export function CancelQuotationButton({ quotationId, label }: { quotationId: str
   );
 }
 
-/** The dealer's three answers. Accept is blocked once the validity date has passed. */
+/** The customer's three answers. Accept is blocked once the validity date has passed. */
 export function QuotationDecision({ quotationId, label, total, expired }: { quotationId: string; label: string; total: string; expired: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +157,7 @@ export function IssueProformaButton({ quotationId }: { quotationId: string }) {
       label="Issue proforma"
       icon={<FileText {...iconProps} />}
       title="Issue a new proforma invoice?"
-      description="It takes the next PI number and the accepted quotation's lines and totals. The dealer is notified."
+      description="It takes the next PI number and the accepted quotation's lines and totals. The customer is notified."
       confirmLabel="Issue proforma"
       run={() => issueProforma({ quotationId })}
     />
@@ -181,7 +181,7 @@ export function CancelProformaButton({ proformaId, number }: { proformaId: strin
   );
 }
 
-/** Accept (warns when the PO is below the accepted quotation) or reject with a reason the dealer sees. */
+/** Accept (warns when the PO is below the accepted quotation) or reject with a reason the customer sees. */
 export function ReviewPurchaseOrder({ id, poNumber, shortfall }: { id: string; poNumber: string; shortfall: string | null }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -190,7 +190,7 @@ export function ReviewPurchaseOrder({ id, poNumber, shortfall }: { id: string; p
         icon={<X {...iconProps} />}
         variant="destructive"
         title={`Reject PO ${poNumber}?`}
-        description="The dealer sees your reason and can upload a corrected purchase order."
+        description="The customer sees your reason and can upload a corrected purchase order."
         fieldLabel="Reason"
         fieldKey="note"
         confirmLabel="Reject PO"
@@ -201,7 +201,7 @@ export function ReviewPurchaseOrder({ id, poNumber, shortfall }: { id: string; p
         label="Accept"
         icon={<Check {...iconProps} />}
         title={`Accept PO ${poNumber}?`}
-        description="The project moves to PO received and the dealer is notified."
+        description="The project moves to PO received and the customer is notified."
         confirmLabel="Accept PO"
         run={() => reviewPurchaseOrder({ id, decision: "ACCEPT" })}
       >

@@ -32,7 +32,7 @@ import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { caption, card, focusRing, iconProps, input, sectionHeading, textLink } from "@/src/components/ui/styles";
 import type { AgreementType } from "@/src/generated/prisma/enums";
-import { useAction } from "@/src/modules/dealers/components/ActionButtons";
+import { useAction } from "@/src/modules/customers/components/ActionButtons";
 import { createAgreement, saveAgreementDraft, sendAgreement } from "../actions";
 import { ALLOWED_TAGS, MERGE_FIELDS, renderAgreementHtml, type MergeValues } from "../html";
 import type { CustomerSigner } from "../queries";
@@ -41,7 +41,7 @@ import { AgreementDocument } from "./AgreementDocument";
 
 // ─── New agreement (type + title) ────────────────────────────────────────────
 
-export function NewAgreementForm({ dealerId }: { dealerId: string }) {
+export function NewAgreementForm({ customerId }: { customerId: string }) {
   const [type, setType] = useState<AgreementType | "">("");
   const [title, setTitle] = useState("");
   const a = useAction();
@@ -51,7 +51,7 @@ export function NewAgreementForm({ dealerId }: { dealerId: string }) {
       className={`${card} max-w-3xl space-y-5 p-5`}
       onSubmit={(e) => {
         e.preventDefault();
-        a.run(() => createAgreement({ dealerId, type: type || undefined, title }));
+        a.run(() => createAgreement({ customerId, type: type || undefined, title }));
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -108,7 +108,7 @@ const PREVIEW_DELAY_MS = 300;
 const timeFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
 
 export type EditorProps = {
-  agreement: { id: string; dealerId: string; number: string; version: number; type: AgreementType; title: string; bodyHtml: string; signatories: DraftSignatory[] };
+  agreement: { id: string; customerId: string; number: string; version: number; type: AgreementType; title: string; bodyHtml: string; signatories: DraftSignatory[] };
   values: MergeValues;
   omsons: { id: string; name: string }[];
   customerSigners: CustomerSigner[];
@@ -135,7 +135,7 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
   const tabEscape = useRef(false);
   const dragFrom = useRef<number | null>(null);
 
-  const base = `/dealers/${agreement.dealerId}/agreements/${agreement.id}`;
+  const base = `/customers/${agreement.customerId}/agreements/${agreement.id}`;
   const payload = () => ({
     agreementId: agreement.id,
     type,
@@ -451,7 +451,7 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
                   <div className="mt-3">
                     <InlineMessage tone="warning" size="xs">
                       {contact?.name ?? "This contact"} can&apos;t sign until they have portal access.{" "}
-                      <Link href={`/dealers/${agreement.dealerId}?tab=contacts`} target="_blank" rel="noopener" className={textLink}>
+                      <Link href={`/customers/${agreement.customerId}?tab=contacts`} target="_blank" rel="noopener" className={textLink}>
                         Give portal access
                       </Link>
                       {contact?.portalStatus === "INVITED" ? " (invite sent, not yet accepted)" : ""}

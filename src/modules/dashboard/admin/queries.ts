@@ -37,7 +37,7 @@ const inRange = (d: Date | undefined, r: DateRange) =>
 type MockProject = {
   id: string;
   requestNo: string;
-  dealer: string;
+  customer: string;
   state: string;
   creditDays: number;
   status: ProjectStatus;
@@ -51,7 +51,7 @@ type MockProject = {
   drugReceiptRejected: boolean;
 };
 
-const DEALERS: { name: string; state: string; creditDays: number }[] = [
+const CUSTOMERS: { name: string; state: string; creditDays: number }[] = [
   { name: "Sabarmati Lifesciences Pvt. Ltd.", state: "Gujarat", creditDays: 30 },
   { name: "Narmada Parenterals Ltd.", state: "Gujarat", creditDays: 45 },
   { name: "Saurashtra Biotech Pvt. Ltd.", state: "Gujarat", creditDays: 30 },
@@ -72,7 +72,7 @@ const DEALERS: { name: string; state: string; creditDays: number }[] = [
   { name: "Mandovi Labs Pvt. Ltd.", state: "Goa", creditDays: 45 },
 ];
 // Weighted so the big pharma states dominate, as in real order books.
-const DEALER_WEIGHTS = [5, 3, 2, 5, 3, 2, 5, 3, 4, 2, 2, 2, 1, 1, 1, 1, 1, 1];
+const CUSTOMER_WEIGHTS = [5, 3, 2, 5, 3, 2, 5, 3, 4, 2, 2, 2, 1, 1, 1, 1, 1, 1];
 
 const STAFF = ["Anil Sharma", "Neha Kulkarni", "Vikram Rao", "Pooja Iyer", "Rohit Thakur"];
 const MILESTONE_ACTIONS: Record<Stage, string> = {
@@ -97,13 +97,13 @@ function mulberry32(seed: number) {
 }
 
 function pickWeighted(rand: () => number) {
-  const total = DEALER_WEIGHTS.reduce((a, b) => a + b, 0);
+  const total = CUSTOMER_WEIGHTS.reduce((a, b) => a + b, 0);
   let r = rand() * total;
-  for (let i = 0; i < DEALERS.length; i++) {
-    r -= DEALER_WEIGHTS[i];
-    if (r < 0) return DEALERS[i];
+  for (let i = 0; i < CUSTOMERS.length; i++) {
+    r -= CUSTOMER_WEIGHTS[i];
+    if (r < 0) return CUSTOMERS[i];
   }
-  return DEALERS[0];
+  return CUSTOMERS[0];
 }
 
 function buildMockProjects(now: Date): MockProject[] {
@@ -157,7 +157,7 @@ function buildMockProjects(now: Date): MockProject[] {
     }
 
     return {
-      dealer: c.name,
+      customer: c.name,
       state: c.state,
       creditDays: c.creditDays,
       status: cancelled ? ("CANCELLED" as const) : stage,
@@ -206,7 +206,7 @@ export async function getActionQueue(): Promise<ActionItem[]> {
   const drugRejected = projects.filter((p) => p.status !== "CANCELLED" && p.drugReceiptRejected).length;
 
   return [
-    { key: "edits", label: "Dealer edits pending approval", count: 3, href: "/approvals" },
+    { key: "edits", label: "Customer edits pending approval", count: 3, href: "/approvals" },
     { key: "payments", label: "Payments awaiting review", count: 4, href: "/accounts?status=pending_review" },
     { key: "stuck", label: `Projects stuck in stage > ${n} days`, count: stuck, href: "/projects?stuck=1" },
     { key: "drugRejected", label: "Drug receipts rejected, no follow-up", count: drugRejected, href: "/projects?drugReceipt=rejected" },
@@ -331,7 +331,7 @@ export async function getEtaRisk(): Promise<EtaRiskRow[]> {
       const eta = computeEta(DRUG_RECEIVED, PROTOCOL_APPROVED);
       const daysLeft = daysBetween(now, eta);
       if (daysLeft > 7) return [];
-      return [{ projectId: p.id, requestNo: p.requestNo, dealer: p.dealer, stage: p.status, eta, daysLeft }];
+      return [{ projectId: p.id, requestNo: p.requestNo, customer: p.customer, stage: p.status, eta, daysLeft }];
     })
     .sort((a, b) => a.daysLeft - b.daysLeft);
 }
@@ -349,7 +349,7 @@ export async function getRecentActivity(limit = 15): Promise<ActivityEntry[]> {
         const at = new Date(Math.min(day.getTime() + (9 + rand() * 9) * 3_600_000, latest));
         return [{
           id: `${p.id}-${s}`,
-          user: s === "REQUEST" ? `${p.dealer.split(" ")[0]} (dealer)` : STAFF[Math.floor(rand() * STAFF.length)],
+          user: s === "REQUEST" ? `${p.customer.split(" ")[0]} (customer)` : STAFF[Math.floor(rand() * STAFF.length)],
           action: MILESTONE_ACTIONS[s],
           recordLabel: p.requestNo,
           recordHref: projectHref(p.id),

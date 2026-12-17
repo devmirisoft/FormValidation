@@ -171,7 +171,7 @@ export const paymentSchema = z.object({
 });
 
 export const taxInvoiceSchema = z.object({
-  dealerId: id,
+  customerId: id,
   projectId: id.nullish().or(z.literal("").transform(() => null)),
   reference: text("tax invoice number", 60),
   date: ymd("invoice date"),
@@ -180,7 +180,7 @@ export const taxInvoiceSchema = z.object({
 });
 
 export const adjustmentSchema = z.object({
-  dealerId: id,
+  customerId: id,
   type: z.enum(["ADJUSTMENT", "CREDIT_NOTE", "OPENING_BALANCE"]),
   side: z.enum(["DEBIT", "CREDIT"]),
   date: ymd("entry date"),

@@ -10,7 +10,7 @@ import { FilterActions, FilterCell, FiltersProvider, GlobalSearch, type FilterDe
 import { iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { formatDate, formatDateTime } from "@/src/modules/dashboard/admin/types";
 import { CancelRequestButton, ReviseButton } from "@/src/modules/request-form/components/RequestActions";
 import { RequestStatusBadge } from "@/src/modules/request-form/components/RevisionHistory";
@@ -34,7 +34,7 @@ export default function Page(props: PageProps<"/projects">) {
   );
 }
 
-const FILTER_KEYS = ["q", "number", "dealer", "product", "filterType", "status", "stage"] as const;
+const FILTER_KEYS = ["q", "number", "customer", "product", "filterType", "status", "stage"] as const;
 
 async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projects">["searchParams"] }) {
   const user = await getCurrentUser();
@@ -50,7 +50,7 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
 
   const defs: Record<Exclude<(typeof FILTER_KEYS)[number], "q">, FilterDef> = {
     number: { name: "number", label: "Request no." },
-    dealer: { name: "dealer", label: "Dealer" },
+    customer: { name: "customer", label: "Customer" },
     product: { name: "product", label: "Test product" },
     filterType: { name: "filterType", label: "Filter type", options: FILTER_TYPES.map((t) => ({ value: t, label: FILTER_TYPE_LABELS[t] })) },
     status: { name: "status", label: "Status", options: REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABELS[s] })) },
@@ -70,10 +70,10 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
         <div>
           <h1 className={pageTitle}>Validation requests</h1>
           <p className={`mt-1 ${pageSubtitle}`}>
-            {user.role === "DEALER"
+            {user.role === "CUSTOMER"
               ? "Your company's filter validation requests."
               : user.role === "STAFF" && user.staffLevel !== "NSM"
-                ? "Requests from dealers assigned to you and your team."
+                ? "Requests from customers assigned to you and your team."
                 : "All filter validation requests."}
           </p>
         </div>
@@ -90,7 +90,7 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
           caption="Validation requests"
           toolbar={
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <GlobalSearch name="q" label="Search requests" placeholder="Search request no., dealer or test product" />
+              <GlobalSearch name="q" label="Search requests" placeholder="Search request no., customer or test product" />
               <FilterActions defs={Object.values(defs)} />
             </div>
           }
@@ -106,14 +106,14 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
               <EmptyState
                 icon={ClipboardList}
                 title="No validation requests yet"
-                description={canCreate ? "Start one for a dealer; you can save it as a draft." : "Requests will show up here."}
+                description={canCreate ? "Start one for a customer; you can save it as a draft." : "Requests will show up here."}
                 action={canCreate ? <Link href="/fillForm" className={buttonClass("secondary")}>New request</Link> : undefined}
               />
             )
           }
           columns={[
             { ...filterOnly("number"), sort: sort("number"), header: "Request no.", cell: (r) => <span className="font-medium text-slate-900 tabular-nums">{r.number}</span> },
-            { ...filterOnly("dealer"), sort: sort("dealer"), header: "Dealer", cell: (r) => r.dealer.name },
+            { ...filterOnly("customer"), sort: sort("customer"), header: "Customer", cell: (r) => r.customer.name },
             { ...filterOnly("product"), sort: sort("product"), header: "Test product", cell: (r) => r.testProductName ?? <span className="text-slate-400">Not set</span> },
             {
               ...filterOnly("filterType"),
@@ -124,7 +124,7 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
             { ...filterOnly("stage"), header: "Stage", cell: (r) => <Badge dot={false}><Flag {...iconProps} />{STAGE_LABELS[r.stage]}</Badge> },
             { key: "created", sort: sort("created"), header: "Created", cell: (r) => dateCell(r.createdAt) },
             { key: "updated", sort: sort("updated"), header: "Last updated", cell: (r) => dateCell(r.updatedAt) },
-            { key: "actions", header: "Actions", cell: (row) => <RequestRowActions row={row} canEdit={can(user, "requestForm", "edit")} dealer={user.role === "DEALER"} /> },
+            { key: "actions", header: "Actions", cell: (row) => <RequestRowActions row={row} canEdit={can(user, "requestForm", "edit")} customer={user.role === "CUSTOMER"} /> },
           ]}
         />
       </FiltersProvider>
@@ -134,7 +134,7 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
 
 type RequestRow = Awaited<ReturnType<typeof listProjects>>["rows"][number];
 
-function RequestRowActions({ row, canEdit, dealer }: { row: RequestRow; canEdit: boolean; dealer: boolean }) {
+function RequestRowActions({ row, canEdit, customer }: { row: RequestRow; canEdit: boolean; customer: boolean }) {
   const form = row.requestForm;
   const latest = form?.revisions[0];
   if (!form || !latest) return null;
@@ -148,7 +148,7 @@ function RequestRowActions({ row, canEdit, dealer }: { row: RequestRow; canEdit:
         <Link href={base} className={buttonClass("ghost")}>View request</Link>
         {editable && !latest.submittedAt && <Link href={`/fillForm/${row.id}`} className={buttonClass("ghost")}><Pencil {...iconProps} /> Continue draft</Link>}
         {editable && latest.submittedAt && form.currentRevision && ["SIGNED", "AWAITING_SIGNATURES"].includes(form.status) && (
-          <ReviseButton projectId={row.id} nextRevision={revisionLabel(latest.revisionNo + 1)} needsApproval={dealer} variant="ghost" />
+          <ReviseButton projectId={row.id} nextRevision={revisionLabel(latest.revisionNo + 1)} needsApproval={customer} variant="ghost" />
         )}
         <Link href={`${base}/revisions`} className={buttonClass("ghost")}><History {...iconProps} /> View revision history</Link>
         <Link href={`${base}/print?rev=${revision}`} className={buttonClass("ghost")}><Printer {...iconProps} /> Print</Link>

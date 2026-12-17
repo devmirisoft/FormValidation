@@ -47,7 +47,7 @@ export const userInputSchema = z
     role: z.enum(ROLES),
     staffLevel: optionalEnum(StaffLevel),
     reportsToId: optionalId.default(null),
-    dealerId: optionalId.default(null),
+    customerId: optionalId.default(null),
     // Location: a city of the state, both from public/data/places.json (checked below).
     city: optionalText(100),
     state: optionalText(100),
@@ -83,10 +83,10 @@ export const userInputSchema = z
     } else if (u.staffLevel) {
       issue("staffLevel", "Only staff users have a staff level.");
     }
-    if (u.reportsToId && (u.role === "ADMIN" || u.role === "DEALER")) issue("reportsToId", "Admins and dealer users don't report to anyone.");
+    if (u.reportsToId && (u.role === "ADMIN" || u.role === "CUSTOMER")) issue("reportsToId", "Admins and customer users don't report to anyone.");
     if (u.id && u.reportsToId === u.id) issue("reportsToId", "A user can't report to themselves.");
-    if (u.role === "DEALER" && !u.dealerId) issue("dealerId", "Choose the dealer company for this user.");
-    if (u.role !== "DEALER" && u.dealerId) issue("dealerId", "Only dealer users are linked to a dealer company.");
+    if (u.role === "CUSTOMER" && !u.customerId) issue("customerId", "Choose the customer company for this user.");
+    if (u.role !== "CUSTOMER" && u.customerId) issue("customerId", "Only customer users are linked to a customer company.");
   });
 
 export type UserInput = z.output<typeof userInputSchema>;

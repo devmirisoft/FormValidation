@@ -12,8 +12,8 @@ import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
 import { signedUrl } from "@/src/lib/storage";
 import { formatDate, formatINRCompact } from "@/src/modules/dashboard/admin/types";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
-import { TERMS_LABELS, formatINR } from "@/src/modules/dealers/options";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
+import { TERMS_LABELS, formatINR } from "@/src/modules/customers/options";
 import { ReviewPurchaseOrder } from "@/src/modules/accounts/components/DocumentActions";
 import { StatusBadge, drCr } from "@/src/modules/accounts/components/LedgerTable";
 import { PaymentReview } from "@/src/modules/accounts/components/PaymentReview";
@@ -35,7 +35,7 @@ import type { SessionUser } from "@/src/modules/request-form/queries";
 
 type View = "quotations" | "proformas" | "purchase-orders" | "payments" | "ledgers";
 const STAFF_VIEWS: [View, string][] = [["quotations", "Quotations"], ["purchase-orders", "Purchase orders"], ["payments", "Payment review"], ["ledgers", "Ledgers"]];
-const DEALER_VIEWS: [View, string][] = [["quotations", "Quotations"], ["proformas", "Proforma invoices"], ["purchase-orders", "Purchase orders"], ["payments", "Payments"]];
+const CUSTOMER_VIEWS: [View, string][] = [["quotations", "Quotations"], ["proformas", "Proforma invoices"], ["purchase-orders", "Purchase orders"], ["payments", "Payments"]];
 const LEDGER_FILTERS = { outstanding: "With a balance due", overdue: "Overdue" } as const;
 const STATUS_LABELS: Record<View, Record<string, { label: string }>> = {
   quotations: QUOTATION_STATUS,
@@ -72,7 +72,7 @@ async function AccountsPage({ searchParams }: { searchParams: PageProps<"/accoun
   if (!user) redirect("/login?callbackUrl=/accounts");
   if (!can(user, "accounts", "view")) notFound();
   const staff = isInternal(user);
-  if (!staff && !user.dealerId) notFound();
+  if (!staff && !user.customerId) notFound();
 
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
@@ -81,8 +81,8 @@ async function AccountsPage({ searchParams }: { searchParams: PageProps<"/accoun
   // Dashboard links: payments awaiting review, outstanding, overdue.
   if (status === "pending_review") [view, status] = ["payments", "PENDING"];
   if (status === "outstanding" || status === "overdue") view = "ledgers";
-  if (view === "ledgers" && !staff) redirect(`/accounts/ledger/${user.dealerId}`);
-  const views = staff ? STAFF_VIEWS : DEALER_VIEWS;
+  if (view === "ledgers" && !staff) redirect(`/accounts/ledger/${user.customerId}`);
+  const views = staff ? STAFF_VIEWS : CUSTOMER_VIEWS;
   if (!views.some(([v]) => v === view)) view = "quotations";
   if (!(status in STATUS_LABELS[view])) status = "";
   const f: F = { view, q: one("q").slice(0, 100), status, page: Math.max(1, Number.parseInt(one("page")) || 1) };
@@ -94,7 +94,7 @@ async function AccountsPage({ searchParams }: { searchParams: PageProps<"/accoun
         <div>
           <h1 className={pageTitle}>Accounts</h1>
           <p className={`mt-1 ${pageSubtitle}`}>
-            {!staff ? "Your quotations, invoices, purchase orders and payments." : user.role === "STAFF" ? "Dealers assigned to you and your team." : "All dealers."}
+            {!staff ? "Your quotations, invoices, purchase orders and payments." : user.role === "STAFF" ? "Customers assigned to you and your team." : "All customers."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@ async function AccountsPage({ searchParams }: { searchParams: PageProps<"/accoun
           )}
           {!staff && (
             <>
-              <Link href={`/accounts/ledger/${user.dealerId}`} className={buttonClass("secondary")}><BookOpen {...iconProps} />Statement of account</Link>
+              <Link href={`/accounts/ledger/${user.customerId}`} className={buttonClass("secondary")}><BookOpen {...iconProps} />Statement of account</Link>
               <PaymentDialog projects={projects.map((p) => ({ id: p.id, label: `${p.number}${p.testProductName ? ` · ${p.testProductName}` : ""}` }))} staff={false} />
             </>
           )}
@@ -200,7 +200,7 @@ async function Quotations({ user, f, staff }: { user: SessionUser; f: F; staff: 
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                   <span className="min-w-0">
                     <span className="font-medium tabular-nums text-slate-900">{p.number}</span>
-                    <span className="text-slate-500"> · {p.dealer.name}{p.testProductName ? ` · ${p.testProductName}` : ""}</span>
+                    <span className="text-slate-500"> · {p.customer.name}{p.testProductName ? ` · ${p.testProductName}` : ""}</span>
                     {q && q.status !== "DRAFT" && <span className="ml-2"><StatusBadge labels={QUOTATION_STATUS} status={q.status} /></span>}
                   </span>
                   <Link href={to} className={textLink}>{label}</Link>
@@ -210,7 +210,7 @@ async function Quotations({ user, f, staff }: { user: SessionUser; f: F; staff: 
           </ul>
         </section>
       )}
-      <Filtered f={f} placeholder="Search quotation, project or dealer">
+      <Filtered f={f} placeholder="Search quotation, project or customer">
         {(toolbar) => (
           <DataTable
             caption="Quotations"
@@ -223,7 +223,7 @@ async function Quotations({ user, f, staff }: { user: SessionUser; f: F; staff: 
             empty={emptyFor(f, FileText, "No quotations yet", staff ? "Quotations you prepare from signed requests show up here." : "Quotations Omsons sends you show up here.")}
             columns={[
               { key: "number", header: "Quotation", cell: (r) => <span className="tabular-nums">{r.number} v{r.version}</span> },
-              ...(staff ? [{ key: "dealer", header: "Dealer", cell: (r: (typeof rows)[number]) => r.dealer.name }] : []),
+              ...(staff ? [{ key: "customer", header: "Customer", cell: (r: (typeof rows)[number]) => r.customer.name }] : []),
               { key: "project", header: "Project", cell: (r) => <span className="tabular-nums">{r.project.number}</span> },
               { key: "status", header: "Status", ...statusColumn(f), cell: (r) => <StatusBadge labels={QUOTATION_STATUS} status={r.status} /> },
               { key: "total", header: "Total", align: "right", cell: (r) => money(r.total) },
@@ -274,7 +274,7 @@ async function PurchaseOrders({ user, f, staff }: { user: SessionUser; f: F; sta
     return quoted && r.amount.lt(quoted) ? money(quoted.minus(r.amount)) : null;
   };
   return (
-    <Filtered f={f} placeholder="Search PO number, project or dealer">
+    <Filtered f={f} placeholder="Search PO number, project or customer">
       {(toolbar) => (
         <DataTable
           caption="Purchase orders"
@@ -283,14 +283,14 @@ async function PurchaseOrders({ user, f, staff }: { user: SessionUser; f: F; sta
           rowKey={(r) => r.id}
           noun={["purchase order", "purchase orders"]}
           pagination={{ page: f.page, pageSize: PAGE_SIZE, total, hrefFor: (page) => href(f, { page }) }}
-          empty={emptyFor(f, Inbox, "No purchase orders yet", staff ? "Purchase orders dealers upload against accepted quotations show up here." : "Upload a PO from the project's Accounts tab once you accept a quotation.")}
+          empty={emptyFor(f, Inbox, "No purchase orders yet", staff ? "Purchase orders customers upload against accepted quotations show up here." : "Upload a PO from the project's Accounts tab once you accept a quotation.")}
           columns={[
             {
               key: "po",
               header: "PO number",
               cell: (r) => <a href={signedUrl(r.fileId)} target="_blank" rel="noreferrer" className={`${textLink} tabular-nums`}>{r.poNumber}</a>,
             },
-            ...(staff ? [{ key: "dealer", header: "Dealer", cell: (r: (typeof rows)[number]) => r.dealer.name }] : []),
+            ...(staff ? [{ key: "customer", header: "Customer", cell: (r: (typeof rows)[number]) => r.customer.name }] : []),
             { key: "project", header: "Project", cell: (r) => <Link href={`/projects/${r.project.id}/accounts`} className={`${textLink} tabular-nums`}>{r.project.number}</Link> },
             { key: "date", header: "PO date", cell: (r) => <span className="tabular-nums">{formatDate(r.poDate)}</span> },
             {
@@ -327,7 +327,7 @@ async function Payments({ user, f, staff }: { user: SessionUser; f: F; staff: bo
   const { rows, total } = await listPayments(user, { q: f.q, status, page: f.page });
   checkPage(f, rows.length, total);
   return (
-    <Filtered f={f} placeholder="Search reference, project or dealer">
+    <Filtered f={f} placeholder="Search reference, project or customer">
       {(toolbar) => (
         <DataTable
           caption="Payments"
@@ -336,10 +336,10 @@ async function Payments({ user, f, staff }: { user: SessionUser; f: F; staff: bo
           rowKey={(r) => r.id}
           noun={["payment", "payments"]}
           pagination={{ page: f.page, pageSize: PAGE_SIZE, total, hrefFor: (page) => href(f, { page }) }}
-          empty={emptyFor(f, Wallet, staff ? "No payments to review" : "No payments yet", staff ? "Payments dealers submit show up here for you to check against the bank account." : "Use Submit payment to tell Omsons about a payment.")}
+          empty={emptyFor(f, Wallet, staff ? "No payments to review" : "No payments yet", staff ? "Payments customers submit show up here for you to check against the bank account." : "Use Submit payment to tell Omsons about a payment.")}
           columns={[
             { key: "paid", header: "Paid on", cell: (r) => <span className="tabular-nums">{formatDate(r.paidOn)}</span> },
-            ...(staff ? [{ key: "dealer", header: "Dealer", cell: (r: (typeof rows)[number]) => r.dealer.name }] : []),
+            ...(staff ? [{ key: "customer", header: "Customer", cell: (r: (typeof rows)[number]) => r.customer.name }] : []),
             {
               key: "project",
               header: "Project",
@@ -371,7 +371,7 @@ async function Payments({ user, f, staff }: { user: SessionUser; f: F; staff: bo
               ? [{
                   key: "review",
                   header: "Review",
-                  cell: (r: (typeof rows)[number]) => (r.status === "PENDING" ? <PaymentReview id={r.id} amount={money(r.amount)} dealer={r.dealer.name} /> : null),
+                  cell: (r: (typeof rows)[number]) => (r.status === "PENDING" ? <PaymentReview id={r.id} amount={money(r.amount)} customer={r.customer.name} /> : null),
                 }]
               : []),
           ]}
@@ -388,7 +388,7 @@ async function Ledgers({ user, f }: { user: SessionUser; f: F }) {
   const q = f.q.toLowerCase();
   const rows = all.filter(
     (d) =>
-      (!q || d.name.toLowerCase().includes(q) || d.dealerCode.toLowerCase().includes(q)) &&
+      (!q || d.name.toLowerCase().includes(q) || d.customerCode.toLowerCase().includes(q)) &&
       (f.status !== "outstanding" || d.ageing.balance.gt(0)) &&
       (f.status !== "overdue" || d.ageing.overdue.count > 0),
   );
@@ -396,7 +396,7 @@ async function Ledgers({ user, f }: { user: SessionUser; f: F }) {
   return (
     <div className="space-y-8">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatTile label="Outstanding" value={formatINRCompact(outstanding)} valueTitle={formatINR(outstanding)} caption="Owed by dealers, as of today" href={href(f, { status: "outstanding", q: "" })} />
+        <StatTile label="Outstanding" value={formatINRCompact(outstanding)} valueTitle={formatINR(outstanding)} caption="Owed by customers, as of today" href={href(f, { status: "outstanding", q: "" })} />
         <StatTile
           label="Overdue"
           value={formatINRCompact(overdue.amount)}
@@ -410,18 +410,18 @@ async function Ledgers({ user, f }: { user: SessionUser; f: F }) {
           href={href(f, { status: "overdue", q: "" })}
         />
       </div>
-      <Filtered f={f} placeholder="Search dealer name or code">
+      <Filtered f={f} placeholder="Search customer name or code">
         {(toolbar) => (
           <DataTable
-            caption="Dealer ledgers"
+            caption="Customer ledgers"
             toolbar={toolbar}
             rows={rows}
             rowKey={(r) => r.id}
             rowHref={(r) => `/accounts/ledger/${r.id}`}
-            noun={["dealer", "dealers"]}
-            empty={emptyFor(f, BookOpen, "No dealers yet", "Dealers in your scope show up here with their balance.")}
+            noun={["customer", "customers"]}
+            empty={emptyFor(f, BookOpen, "No customers yet", "Customers in your scope show up here with their balance.")}
             columns={[
-              { key: "name", header: "Dealer", cell: (r) => <span className="font-medium text-slate-900">{r.name}</span> },
+              { key: "name", header: "Customer", cell: (r) => <span className="font-medium text-slate-900">{r.name}</span> },
               { key: "terms", header: "Terms", cell: (r) => (r.paymentTerms === "CREDIT" ? <span className="tabular-nums">Credit · {r.creditDays} days</span> : r.paymentTerms ? TERMS_LABELS[r.paymentTerms] : "—") },
               { key: "balance", header: "Balance", align: "right", cell: (r) => drCr(r.ageing.balance) },
               ...overdueBuckets.map((b) => ({

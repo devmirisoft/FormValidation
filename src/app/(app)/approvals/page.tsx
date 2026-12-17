@@ -8,11 +8,11 @@ import { card, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/c
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
-import { ReviewButtons } from "@/src/modules/dealers/components/ActionButtons";
-import { DiffList, staffIdsIn } from "@/src/modules/dealers/components/DiffList";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
-import { listPendingChanges } from "@/src/modules/dealers/queries";
-import type { FieldDiff } from "@/src/modules/dealers/schema";
+import { ReviewButtons } from "@/src/modules/customers/components/ActionButtons";
+import { DiffList, staffIdsIn } from "@/src/modules/customers/components/DiffList";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
+import { listPendingChanges } from "@/src/modules/customers/queries";
+import type { FieldDiff } from "@/src/modules/customers/schema";
 import { ago } from "@/src/modules/dashboard/admin/components/ActivityFeed";
 import { formatDateTime } from "@/src/modules/dashboard/admin/types";
 import { revisionLabel } from "@/src/modules/request-form/options";
@@ -29,7 +29,7 @@ export default function Page() {
 async function Approvals() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?callbackUrl=/approvals");
-  const canApprove = can(user, "dealerMaster", "approve");
+  const canApprove = can(user, "customerMaster", "approve");
   const [changes, revisions] = await Promise.all([canApprove ? listPendingChanges(user) : [], listPendingRevisions(user)]);
   const ids = staffIdsIn(changes.map((c) => c.changes as FieldDiff));
   const staff = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
@@ -41,15 +41,15 @@ async function Approvals() {
       <div className="mb-8">
         <h1 className={pageTitle}>Approvals</h1>
         <p className={`mt-1 ${pageSubtitle}`}>
-          Changes dealers asked for{user.role === "STAFF" && user.staffLevel !== "NSM" ? " on your team's dealers" : ""}. Nothing changes until you approve.
+          Changes customers asked for{user.role === "STAFF" && user.staffLevel !== "NSM" ? " on your team's customers" : ""}. Nothing changes until you approve.
         </p>
       </div>
 
-      <h2 className={`${sectionHeading} mb-4`}>Dealer details</h2>
+      <h2 className={`${sectionHeading} mb-4`}>Customer details</h2>
 
       {changes.length === 0 ? (
         <div className={card}>
-          <EmptyState icon={ClipboardCheck} title="Nothing to review" description="Change requests from dealers will show up here." />
+          <EmptyState icon={ClipboardCheck} title="Nothing to review" description="Change requests from customers will show up here." />
         </div>
       ) : (
         <ol className={`${card} divide-y divide-slate-100`}>
@@ -58,11 +58,11 @@ async function Approvals() {
               <div className="min-w-0">
                 <p className="text-sm text-slate-700">
                   <span className="font-medium text-slate-900">{c.requestedBy.name}</span> asked to change{" "}
-                  {c.entity === "DealerContact" ? <>contact {c.contactName ?? "—"} at </> : null}
-                  <Link href={`/dealers/${c.dealer.id}`} className={textLink}>
-                    {c.dealer.name}
+                  {c.entity === "CustomerContact" ? <>contact {c.contactName ?? "—"} at </> : null}
+                  <Link href={`/customers/${c.customer.id}`} className={textLink}>
+                    {c.customer.name}
                   </Link>{" "}
-                  <span className="tabular-nums text-slate-500">({c.dealer.dealerCode})</span>
+                  <span className="tabular-nums text-slate-500">({c.customer.customerCode})</span>
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500">
                   <time dateTime={c.createdAt.toISOString()} title={formatDateTime(c.createdAt)} className="tabular-nums">
@@ -71,7 +71,7 @@ async function Approvals() {
                 </p>
                 <DiffList changes={c.changes as FieldDiff} staffNames={staffNames} />
               </div>
-              <ReviewButtons changeId={c.id} dealerName={c.dealer.name} />
+              <ReviewButtons changeId={c.id} customerName={c.customer.name} />
             </li>
           ))}
         </ol>
@@ -85,10 +85,10 @@ async function Approvals() {
       {(user.role === "ADMIN" || user.role === "STAFF") && (
         <section className="mt-10" aria-labelledby="revisions-title">
           <h2 id="revisions-title" className={sectionHeading}>Validation request revisions</h2>
-          <p className={`mt-1 mb-4 ${pageSubtitle}`}>Revisions submitted by dealers. The current revision stays in effect until you approve.</p>
+          <p className={`mt-1 mb-4 ${pageSubtitle}`}>Revisions submitted by customers. The current revision stays in effect until you approve.</p>
           {revisions.length === 0 ? (
             <div className={card}>
-              <EmptyState icon={ClipboardCheck} title="No revisions to review" description="Dealer revisions of validation requests will show up here." />
+              <EmptyState icon={ClipboardCheck} title="No revisions to review" description="Customer revisions of validation requests will show up here." />
             </div>
           ) : (
             <ol className={`${card} divide-y divide-slate-100`}>
@@ -97,8 +97,8 @@ async function Approvals() {
                   <div className="min-w-0">
                     <p className="text-sm text-slate-700">
                       <span className="font-medium text-slate-900">{p.rev.createdBy.name}</span> revised{" "}
-                      <span className="font-medium text-slate-900 tabular-nums">{p.number}</span> for {p.dealer.name}{" "}
-                      <span className="tabular-nums text-slate-500">({p.dealer.dealerCode})</span>
+                      <span className="font-medium text-slate-900 tabular-nums">{p.number}</span> for {p.customer.name}{" "}
+                      <span className="tabular-nums text-slate-500">({p.customer.customerCode})</span>
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       <time dateTime={p.rev.submittedAt.toISOString()} title={formatDateTime(p.rev.submittedAt)} className="tabular-nums">

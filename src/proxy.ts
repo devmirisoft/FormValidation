@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
-import { dealerScopeWhere } from "@/src/lib/scope";
+import { customerScopeWhere } from "@/src/lib/scope";
 import { reportFor } from "@/src/modules/reports/definitions";
 import { projectScopeWhere } from "@/src/modules/request-form/queries";
 
@@ -24,33 +24,33 @@ export default auth(async (req) => {
   const { pathname, search } = req.nextUrl;
   if (req.auth?.user?.id) {
     const user = req.auth.user;
-    const dealerMatch = pathname !== "/dealers/new" && /^\/dealers\/([^/]+)(?:\/(?:edit|agreement))?$/.exec(pathname);
-    if (dealerMatch) {
-      const id = dealerMatch[1];
-      const dealer = /^[a-z0-9-]{1,64}$/i.test(id) && can(user, "dealerMaster", "view") &&
-        await db.dealer.findFirst({
-          where: { AND: [await dealerScopeWhere(user), { id }] },
+    const customerMatch = pathname !== "/customers/new" && /^\/customers\/([^/]+)(?:\/(?:edit|agreement))?$/.exec(pathname);
+    if (customerMatch) {
+      const id = customerMatch[1];
+      const customer = /^[a-z0-9-]{1,64}$/i.test(id) && can(user, "customerMaster", "view") &&
+        await db.customer.findFirst({
+          where: { AND: [await customerScopeWhere(user), { id }] },
           select: { id: true },
         });
-      if (!dealer) return NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
+      if (!customer) return NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
     }
 
     // Accounts don't exist for roles without access (the QC Head): every page and API is a real 404.
-    // Company settings are admin-only. Ledgers are dealer-scoped like the dealer pages above.
+    // Company settings are admin-only. Ledgers are customer-scoped like the customer pages above.
     const accounts = /^\/(?:accounts|api\/accounts|settings\/company)(?:\/|$)/.test(pathname) || /^\/projects\/[^/]+\/accounts(?:\/|$)/.test(pathname);
     const ledger = /^\/accounts\/ledger\/([^/]+)(?:\/statement)?$/.exec(pathname);
     if (accounts && (
       !can(user, "accounts", "view") ||
       (pathname.startsWith("/settings/company") && user.role !== "ADMIN") ||
       (ledger && !(/^[a-z0-9-]{1,64}$/i.test(ledger[1]) &&
-        await db.dealer.findFirst({ where: { AND: [await dealerScopeWhere(user), { id: ledger[1] }] }, select: { id: true } })))
+        await db.customer.findFirst({ where: { AND: [await customerScopeWhere(user), { id: ledger[1] }] }, select: { id: true } })))
     )) {
       return pathname.startsWith("/api/")
         ? NextResponse.json({ error: "Not found" }, { status: 404 })
         : NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
     }
 
-    // Reports a role may not open (Value-wise for QC Head, dealer-wide reports for dealers) are a real 404.
+    // Reports a role may not open (Value-wise for QC Head, customer-wide reports for customers) are a real 404.
     const report = /^\/reports\/([^/]+)$/.exec(pathname) ?? /^\/api\/reports\/([^/]+)\/export$/.exec(pathname);
     if (report && !(can(user, "reports", "view") && reportFor(report[1], user.role))) {
       return pathname.startsWith("/api/")

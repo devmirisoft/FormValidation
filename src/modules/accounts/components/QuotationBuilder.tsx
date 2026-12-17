@@ -10,7 +10,7 @@ import { addDays, todayIst } from "@/src/modules/reports/dates";
 import { readDraft } from "@/src/modules/request-form/schema";
 import { scopedProject } from "../access";
 import { taxTypeFor } from "../gst";
-import { dealerBalance, getCompanySettings, isInternal } from "../queries";
+import { customerBalance, getCompanySettings, isInternal } from "../queries";
 import { linesFromRequest, type LineDraft } from "../schema";
 import { QuotationForm } from "./QuotationForm";
 
@@ -21,7 +21,7 @@ const str = (v: { toString(): string } | null) => (v === null ? "" : v.toString(
 export async function QuotationBuilder({ projectId, quotationId }: { projectId: string; quotationId: string | null }) {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?callbackUrl=/projects/${projectId}/accounts`);
-  if (!isInternal(user)) notFound(); // dealers (and the QC Head) never build quotations
+  if (!isInternal(user)) notFound(); // customers (and the QC Head) never build quotations
   const project = await scopedProject(user, projectId);
   if (!project) notFound();
   const back = `/projects/${project.id}/accounts`;
@@ -44,7 +44,7 @@ export async function QuotationBuilder({ projectId, quotationId }: { projectId: 
   const header = (
     <div className="mb-6">
       <h2 className={sectionHeading}>{heading}</h2>
-      <p className={`mt-1 ${pageSubtitle}`}>{project.dealer.name}{project.testProductName ? ` · ${project.testProductName}` : ""}</p>
+      <p className={`mt-1 ${pageSubtitle}`}>{project.customer.name}{project.testProductName ? ` · ${project.testProductName}` : ""}</p>
     </div>
   );
 
@@ -73,8 +73,8 @@ export async function QuotationBuilder({ projectId, quotationId }: { projectId: 
         discountPct: str(l.discountPct),
       }))
     : linesFromRequest(readDraft(project.requestForm?.currentRevision?.data));
-  const { paymentTerms, creditLimit } = project.dealer;
-  const credit = paymentTerms === "CREDIT" && creditLimit ? { limit: creditLimit.toString(), outstanding: (await dealerBalance(project.dealer.id)).toString() } : null;
+  const { paymentTerms, creditLimit } = project.customer;
+  const credit = paymentTerms === "CREDIT" && creditLimit ? { limit: creditLimit.toString(), outstanding: (await customerBalance(project.customer.id)).toString() } : null;
 
   return (
     <>
@@ -88,7 +88,7 @@ export async function QuotationBuilder({ projectId, quotationId }: { projectId: 
           terms: draft?.terms ?? settings.defaultTerms,
           internalNote: draft?.internalNote ?? "",
         }}
-        taxType={taxTypeFor(project.dealer, settings.state)}
+        taxType={taxTypeFor(project.customer, settings.state)}
         gstRate={settings.gstRate.toString()}
         credit={credit}
         cancelHref={draft ? `${back}/quotation/${draft.id}` : back}

@@ -6,9 +6,9 @@ import { Button } from "@/src/components/ui/Button";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { input } from "@/src/components/ui/styles";
-import { useAction } from "@/src/modules/dealers/components/ActionButtons";
-import { Section } from "@/src/modules/dealers/components/DealerForm";
-import { INDIAN_STATES } from "@/src/modules/dealers/options";
+import { useAction } from "@/src/modules/customers/components/ActionButtons";
+import { Section } from "@/src/modules/customers/components/CustomerForm";
+import { INDIAN_STATES } from "@/src/modules/customers/options";
 import type { CompanySettingsInput } from "../schema";
 import { saveCompanySettings } from "../settings";
 
@@ -57,14 +57,14 @@ export function CompanySettingsForm({ initial }: { initial: Values }) {
         </div>
       </Section>
 
-      <Section title="Bank details" description="Printed on documents for dealers to pay into.">
+      <Section title="Bank details" description="Printed on documents for customers to pay into.">
         <div className="grid gap-5 sm:grid-cols-2">
           {field("bankName", "Bank name")}
           {field("branch", "Branch")}
           {field("accountName", "Account name")}
           {field("accountNumber", "Account number", { inputMode: "numeric", autoComplete: "off" })}
           {field("ifsc", "IFSC", { maxLength: 11, autoComplete: "off", inputMode: "text" })}
-          {field("swift", "SWIFT code", { maxLength: 11, optional: true, hint: "For dealers paying from abroad." })}
+          {field("swift", "SWIFT code", { maxLength: 11, optional: true, hint: "For customers paying from abroad." })}
         </div>
       </Section>
 

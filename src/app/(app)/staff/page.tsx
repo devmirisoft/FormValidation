@@ -12,7 +12,7 @@ import type { Gender, UserStatus } from "@/src/generated/prisma/enums";
 import { getCurrentUser } from "@/src/lib/auth";
 import { REGION_LABELS, SALES_REGIONS } from "@/src/lib/territory";
 import { can, ROLE_LABELS, STAFF_LEVEL_LABELS, type Role, type StaffLevel } from "@/src/lib/permissions";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import {
   GENDERS,
   PAGE_SIZE,
@@ -119,7 +119,7 @@ async function StaffPage({ searchParams }: { searchParams: PageProps<"/staff">["
               <EmptyState
                 icon={Users}
                 title="No staff yet"
-                description={canCreate ? "Add staff to assign dealers and requests." : "Your team will show up here."}
+                description={canCreate ? "Add staff to assign customers and requests." : "Your team will show up here."}
                 action={canCreate ? <Link href="/staff/new" className={buttonClass("secondary")}>Add staff</Link> : undefined}
               />
             )

@@ -1,7 +1,7 @@
 // GST for quotations and proforma invoices. Pure Decimal maths (never JS floats): the server stores what this
 // returns; the quotation builder runs the same function for its live preview only.
 import { Prisma } from "@/src/generated/prisma/browser";
-import type { DealerType, TaxType } from "@/src/generated/prisma/enums";
+import type { CustomerType, TaxType } from "@/src/generated/prisma/enums";
 
 const D = Prisma.Decimal;
 export type Decimal = InstanceType<typeof Prisma.Decimal>;
@@ -14,13 +14,13 @@ export const toPaise = (v: Value): Decimal => new D(v).toDecimalPlaces(2, D.ROUN
  * Same state as Omsons → CGST + SGST; another Indian state → IGST; outside India → zero-rated export.
  * PROVISIONAL for exports: TODO confirm the treatment (LUT, 0%) with the Omsons accountant.
  */
-export function taxTypeFor(customer: { type: DealerType; state: string }, companyState: string): TaxType {
+export function taxTypeFor(customer: { type: CustomerType; state: string }, companyState: string): TaxType {
   if (customer.type === "INTERNATIONAL") return "ZERO_RATED_EXPORT";
   return customer.state.trim().toLowerCase() === companyState.trim().toLowerCase() ? "CGST_SGST" : "IGST";
 }
 
 /** Place of supply = the customer's state (with its GST code); exports are supplied outside India. */
-export function placeOfSupply(customer: { type: DealerType; state: string; country: string }, gstCode: string | null): string {
+export function placeOfSupply(customer: { type: CustomerType; state: string; country: string }, gstCode: string | null): string {
   if (customer.type === "INTERNATIONAL") return `Outside India (${customer.country})`;
   return gstCode ? `${customer.state} (${gstCode})` : customer.state;
 }

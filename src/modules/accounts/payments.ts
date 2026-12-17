@@ -2,14 +2,14 @@
 
 import { db } from "@/src/lib/db";
 import { notify, sendEmails, type PendingEmail } from "@/src/lib/notify";
-import { formatINR } from "@/src/modules/dealers/options";
+import { formatINR } from "@/src/modules/customers/options";
 import { todayIst } from "@/src/modules/reports/dates";
 import {
   ActionError,
   accountsSession,
   attempt,
   audit,
-  dealerUserIds,
+  customerUserIds,
   fail,
   fromZod,
   inTx,
@@ -22,11 +22,11 @@ import {
   type ActionResult,
 } from "./access";
 import { PAYMENT_MODE_LABELS, paymentSchema, reviewSchema } from "./schema";
-import { dealerScopeWhere } from "@/src/lib/scope";
+import { customerScopeWhere } from "@/src/lib/scope";
 
 /**
  * "I paid": amount, date, mode, reference and optional proof. Never edited afterwards; a correction is a new
- * submission (that is how dealer changes get approved here). Staff can record one for a project too.
+ * submission (that is how customer changes get approved here). Staff can record one for a project too.
  */
 export async function submitPayment(formData: FormData): Promise<ActionResult> {
   const { user, ctx } = await accountsSession("create");
@@ -38,10 +38,10 @@ export async function submitPayment(formData: FormData): Promise<ActionResult> {
   const project = p.projectId ? await scopedProject(user, p.projectId) : null;
   if (p.projectId && !project) return fail("This project doesn't exist or isn't in your scope.");
   if (!project && isInternal(user)) return fail("Record the payment from the project's accounts page.");
-  const dealer = project?.dealer ?? (await db.dealer.findFirst({ where: await dealerScopeWhere(user), select: { id: true, name: true, assignedStaffId: true } }));
-  if (!dealer) return fail("Your login isn't linked to a dealer. Contact Omsons.");
+  const customer = project?.customer ?? (await db.customer.findFirst({ where: await customerScopeWhere(user), select: { id: true, name: true, assignedStaffId: true } }));
+  if (!customer) return fail("Your login isn't linked to a customer. Contact Omsons.");
   const duplicate = await db.paymentSubmission.findFirst({
-    where: { dealerId: dealer.id, reference: { equals: p.reference, mode: "insensitive" }, status: { not: "REJECTED" } },
+    where: { customerId: customer.id, reference: { equals: p.reference, mode: "insensitive" }, status: { not: "REJECTED" } },
     select: { id: true },
   });
   if (duplicate) return { ok: false, fieldErrors: { reference: "A payment with this reference was already submitted." } };
@@ -57,17 +57,17 @@ export async function submitPayment(formData: FormData): Promise<ActionResult> {
       const proof = stored ? await tx.uploadedFile.create({ data: { ...stored, uploadedById: user.id } }) : null;
       const row = await tx.paymentSubmission.create({
         data: {
-          dealerId: dealer.id, projectId: project?.id ?? null, amount: p.amount, paidOn: new Date(`${p.paidOn}T00:00:00Z`),
+          customerId: customer.id, projectId: project?.id ?? null, amount: p.amount, paidOn: new Date(`${p.paidOn}T00:00:00Z`),
           mode: p.mode, reference: p.reference, proofFileId: proof?.id ?? null, submittedById: user.id,
         },
       });
       await audit(tx, ctx, "PAYMENT_SUBMITTED", "PaymentSubmission", row.id, {
-        dealerId: dealer.id, projectId: project?.id ?? null, before: null,
+        customerId: customer.id, projectId: project?.id ?? null, before: null,
         after: { status: "PENDING", amount: p.amount, paidOn: p.paidOn, mode: p.mode, reference: p.reference },
       });
-      if (user.role === "DEALER") {
-        emails = await notify(tx, [dealer.assignedStaffId], {
-          title: `${dealer.name} submitted a payment of ${formatINR(p.amount)}`,
+      if (user.role === "CUSTOMER") {
+        emails = await notify(tx, [customer.assignedStaffId], {
+          title: `${customer.name} submitted a payment of ${formatINR(p.amount)}`,
           body: `${PAYMENT_MODE_LABELS[p.mode]} ${p.reference}${project ? ` · ${project.number}` : ""}`,
           href: "/accounts?tab=payments",
         });
@@ -81,7 +81,7 @@ export async function submitPayment(formData: FormData): Promise<ActionResult> {
   return { ok: true, message: isInternal(user) ? "Payment recorded. Review it to post it to the ledger." : "Payment submitted. Omsons will confirm it once it's received." };
 }
 
-/** Accepting posts the credit to the dealer's ledger (once: LedgerEntry.sourceId is unique). Rejecting needs a reason. */
+/** Accepting posts the credit to the customer's ledger (once: LedgerEntry.sourceId is unique). Rejecting needs a reason. */
 export async function reviewPayment(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await accountsSession("edit");
   if (!isInternal(user)) return fail("Only Omsons staff can review payments.");
@@ -89,8 +89,8 @@ export async function reviewPayment(raw: unknown): Promise<ActionResult> {
   if (!input.success) return fromZod(input.error);
   const { id, decision, note } = input.data;
   const pay = await db.paymentSubmission.findFirst({
-    where: { id, dealer: await dealerScopeWhere(user) },
-    include: { project: { select: { number: true } }, dealer: { select: { name: true } } },
+    where: { id, customer: await customerScopeWhere(user) },
+    include: { project: { select: { number: true } }, customer: { select: { name: true } } },
   });
   if (!pay) return fail("This payment doesn't exist or isn't in your scope.");
   if (pay.status !== "PENDING") return fail("This payment was already reviewed.");
@@ -105,11 +105,11 @@ export async function reviewPayment(raw: unknown): Promise<ActionResult> {
       });
       if (count !== 1) throw new ActionError("This payment was already reviewed.");
       await audit(tx, ctx, `PAYMENT_${status}`, "PaymentSubmission", id, {
-        dealerId: pay.dealerId, projectId: pay.projectId, before: { status: "PENDING" }, after: { status }, note,
+        customerId: pay.customerId, projectId: pay.projectId, before: { status: "PENDING" }, after: { status }, note,
       });
       if (status === "ACCEPTED") {
         await postLedger(tx, ctx, {
-          dealerId: pay.dealerId,
+          customerId: pay.customerId,
           projectId: pay.projectId,
           date: ymdOf(pay.paidOn),
           type: "PAYMENT",
@@ -119,7 +119,7 @@ export async function reviewPayment(raw: unknown): Promise<ActionResult> {
           sourceId: pay.id,
         });
       }
-      emails = await notify(tx, await dealerUserIds(tx, pay.dealerId), {
+      emails = await notify(tx, await customerUserIds(tx, pay.customerId), {
         title: `Your payment of ${formatINR(pay.amount.toString())} was ${status === "ACCEPTED" ? "received" : "not accepted"}`,
         body: note ?? `${PAYMENT_MODE_LABELS[pay.mode]} ${pay.reference}`,
         href: "/accounts?tab=payments",
@@ -130,5 +130,5 @@ export async function reviewPayment(raw: unknown): Promise<ActionResult> {
   if (!result.ok) return result;
   await sendEmails(emails);
   refresh(pay.projectId);
-  return { ok: true, message: status === "ACCEPTED" ? `Payment accepted and credited to ${pay.dealer.name}'s ledger.` : "Payment rejected. The dealer has been told why." };
+  return { ok: true, message: status === "ACCEPTED" ? `Payment accepted and credited to ${pay.customer.name}'s ledger.` : "Payment rejected. The customer has been told why." };
 }

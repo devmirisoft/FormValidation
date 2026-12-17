@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Prisma, type PaymentStatus, type PurchaseOrderStatus, type QuotationStatus } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
-import { dealerScopeWhere, type ScopeUser } from "@/src/lib/scope";
+import { customerScopeWhere, type ScopeUser } from "@/src/lib/scope";
 import { todayIst } from "@/src/modules/reports/dates";
 import { projectScopeWhere } from "@/src/modules/request-form/queries";
 import { ageLedger, balanceOf, withRunningBalance, type LedgerLine } from "./ageing";
@@ -19,7 +19,7 @@ function guard(user: ScopeUser) {
   if (!can(user, "accounts", "view")) notFound();
 }
 
-/** Dealers only ever see documents that were sent to them. */
+/** Customers only ever see documents that were sent to them. */
 const sentOnly = (user: ScopeUser): Prisma.QuotationWhereInput => (isInternal(user) ? {} : { sentAt: { not: null } });
 
 export const PAGE_SIZE = 25;
@@ -39,7 +39,7 @@ export async function getProjectAccounts(user: ScopeUser, projectId: string) {
       number: true,
       stage: true,
       testProductName: true,
-      dealer: { select: { id: true, name: true, paymentTerms: true, creditLimit: true, creditDays: true } },
+      customer: { select: { id: true, name: true, paymentTerms: true, creditLimit: true, creditDays: true } },
       requestForm: { select: { status: true, signedAt: true } },
       quotations: {
         where: sentOnly(user),
@@ -67,7 +67,7 @@ export async function getProjectAccounts(user: ScopeUser, projectId: string) {
     issued,
     paid,
     cleared: isCommerciallyCleared({
-      paymentTerms: p.dealer.paymentTerms,
+      paymentTerms: p.customer.paymentTerms,
       poAccepted: p.purchaseOrders.some((po) => po.status === "ACCEPTED"),
       paid,
       proformaTotal: issued?.total ?? null,
@@ -77,18 +77,18 @@ export async function getProjectAccounts(user: ScopeUser, projectId: string) {
 export type ProjectAccounts = NonNullable<Awaited<ReturnType<typeof getProjectAccounts>>>;
 
 const billingSelect = {
-  id: true, name: true, dealerCode: true, type: true, gstin: true, addressLine1: true, addressLine2: true, city: true,
+  id: true, name: true, customerCode: true, type: true, gstin: true, addressLine1: true, addressLine2: true, city: true,
   state: true, postalCode: true, country: true, paymentTerms: true, creditLimit: true, creditDays: true,
-} satisfies Prisma.DealerSelect;
+} satisfies Prisma.CustomerSelect;
 
-/** A quotation with its lines. Dealers: sent ones only, without the internal note or staff names. */
+/** A quotation with its lines. Customers: sent ones only, without the internal note or staff names. */
 export async function getQuotation(user: ScopeUser, projectId: string, quotationId: string) {
   guard(user);
   const q = await db.quotation.findFirst({
     where: { id: quotationId, projectId, project: await projectScopeWhere(user), ...sentOnly(user) },
     include: {
       lines: { orderBy: { sortOrder: "asc" } },
-      dealer: { select: billingSelect },
+      customer: { select: billingSelect },
       project: { select: { id: true, number: true, testProductName: true, stage: true } },
       createdBy: { select: { name: true } },
       proformas: { orderBy: { issuedAt: "desc" }, select: { id: true, number: true, status: true } },
@@ -107,16 +107,16 @@ export async function getProforma(user: ScopeUser, projectId: string, proformaId
     where: { id: proformaId, projectId, project: await projectScopeWhere(user) },
     include: {
       quotation: { select: { id: true, number: true, version: true, terms: true, validUntil: true, lines: { orderBy: { sortOrder: "asc" } } } },
-      dealer: { select: billingSelect },
+      customer: { select: billingSelect },
       project: { select: { id: true, number: true, testProductName: true } },
     },
   });
 }
 export type ProformaDetail = NonNullable<Awaited<ReturnType<typeof getProforma>>>;
 
-/** Outstanding balance (Σdebit − Σcredit) of one dealer, for the credit-limit warning. */
-export async function dealerBalance(dealerId: string) {
-  const s = await db.ledgerEntry.aggregate({ where: { dealerId }, _sum: { debit: true, credit: true } });
+/** Outstanding balance (Σdebit − Σcredit) of one customer, for the credit-limit warning. */
+export async function customerBalance(customerId: string) {
+  const s = await db.ledgerEntry.aggregate({ where: { customerId }, _sum: { debit: true, credit: true } });
   return new D(s._sum.debit ?? 0).minus(s._sum.credit ?? 0);
 }
 
@@ -131,10 +131,10 @@ export async function listQuotations(user: ScopeUser, f: ListFilters<QuotationSt
   guard(user);
   const where: Prisma.QuotationWhereInput = {
     AND: [
-      { dealer: await dealerScopeWhere(user) },
+      { customer: await customerScopeWhere(user) },
       sentOnly(user),
       f.status ? { status: f.status } : {},
-      f.q ? { OR: [{ number: contains(f.q) }, { dealer: { name: contains(f.q) } }, { project: { number: contains(f.q) } }] } : {},
+      f.q ? { OR: [{ number: contains(f.q) }, { customer: { name: contains(f.q) } }, { project: { number: contains(f.q) } }] } : {},
     ],
   };
   const [total, rows] = await Promise.all([
@@ -145,7 +145,7 @@ export async function listQuotations(user: ScopeUser, f: ListFilters<QuotationSt
       ...page(f.page),
       select: {
         id: true, number: true, version: true, status: true, total: true, validUntil: true, sentAt: true, createdAt: true,
-        project: { select: { id: true, number: true } }, dealer: { select: { name: true } },
+        project: { select: { id: true, number: true } }, customer: { select: { name: true } },
       },
     }),
   ]);
@@ -167,7 +167,7 @@ export async function readyToQuote(user: ScopeUser) {
     },
     orderBy: { updatedAt: "asc" },
     select: {
-      id: true, number: true, testProductName: true, dealer: { select: { name: true } },
+      id: true, number: true, testProductName: true, customer: { select: { name: true } },
       quotations: { where: { status: { notIn: ["CANCELLED", "SUPERSEDED"] } }, select: { id: true, status: true, number: true, version: true } },
     },
   });
@@ -176,7 +176,7 @@ export async function readyToQuote(user: ScopeUser) {
 export async function listProformas(user: ScopeUser, f: ListFilters<never>) {
   guard(user);
   const where: Prisma.ProformaInvoiceWhereInput = {
-    AND: [{ dealer: await dealerScopeWhere(user) }, f.q ? { OR: [{ number: contains(f.q) }, { project: { number: contains(f.q) } }] } : {}],
+    AND: [{ customer: await customerScopeWhere(user) }, f.q ? { OR: [{ number: contains(f.q) }, { project: { number: contains(f.q) } }] } : {}],
   };
   const [total, rows] = await Promise.all([
     db.proformaInvoice.count({ where }),
@@ -184,7 +184,7 @@ export async function listProformas(user: ScopeUser, f: ListFilters<never>) {
       where,
       orderBy: { issuedAt: "desc" },
       ...page(f.page),
-      select: { id: true, number: true, status: true, total: true, issuedAt: true, project: { select: { id: true, number: true } }, dealer: { select: { name: true } } },
+      select: { id: true, number: true, status: true, total: true, issuedAt: true, project: { select: { id: true, number: true } }, customer: { select: { name: true } } },
     }),
   ]);
   return { total, rows };
@@ -194,9 +194,9 @@ export async function listPurchaseOrders(user: ScopeUser, f: ListFilters<Purchas
   guard(user);
   const where: Prisma.PurchaseOrderWhereInput = {
     AND: [
-      { dealer: await dealerScopeWhere(user) },
+      { customer: await customerScopeWhere(user) },
       f.status ? { status: f.status } : {},
-      f.q ? { OR: [{ poNumber: contains(f.q) }, { dealer: { name: contains(f.q) } }, { project: { number: contains(f.q) } }] } : {},
+      f.q ? { OR: [{ poNumber: contains(f.q) }, { customer: { name: contains(f.q) } }, { project: { number: contains(f.q) } }] } : {},
     ],
   };
   const [total, rows] = await Promise.all([
@@ -208,7 +208,7 @@ export async function listPurchaseOrders(user: ScopeUser, f: ListFilters<Purchas
       ...page(f.page),
       select: {
         id: true, poNumber: true, poDate: true, amount: true, status: true, reviewNote: true, createdAt: true, fileId: true,
-        dealer: { select: { name: true } },
+        customer: { select: { name: true } },
         project: { select: { id: true, number: true, quotations: { where: { status: "ACCEPTED" }, select: { total: true } } } },
       },
     }),
@@ -220,9 +220,9 @@ export async function listPayments(user: ScopeUser, f: ListFilters<PaymentStatus
   guard(user);
   const where: Prisma.PaymentSubmissionWhereInput = {
     AND: [
-      { dealer: await dealerScopeWhere(user) },
+      { customer: await customerScopeWhere(user) },
       f.status ? { status: f.status } : {},
-      f.q ? { OR: [{ reference: contains(f.q) }, { dealer: { name: contains(f.q) } }, { project: { number: contains(f.q) } }] } : {},
+      f.q ? { OR: [{ reference: contains(f.q) }, { customer: { name: contains(f.q) } }, { project: { number: contains(f.q) } }] } : {},
     ],
   };
   const [total, rows] = await Promise.all([
@@ -234,14 +234,14 @@ export async function listPayments(user: ScopeUser, f: ListFilters<PaymentStatus
       ...page(f.page),
       select: {
         id: true, amount: true, paidOn: true, mode: true, reference: true, status: true, reviewNote: true, createdAt: true, proofFileId: true,
-        dealer: { select: { name: true } }, project: { select: { id: true, number: true } },
+        customer: { select: { name: true } }, project: { select: { id: true, number: true } },
       },
     }),
   ]);
   return { total, rows };
 }
 
-/** Projects a dealer user can attach a payment to. */
+/** Projects a customer user can attach a payment to. */
 export async function paymentProjectOptions(user: ScopeUser) {
   guard(user);
   return db.project.findMany({
@@ -260,13 +260,13 @@ const toLine = (e: Prisma.LedgerEntryGetPayload<{ select: typeof ledgerLineSelec
   dueDate: e.dueDate ? ymdOf(e.dueDate) : null,
 });
 
-/** One dealer's statement for a period: opening balance, entries with running balance, closing, plus ageing as of today. */
-export async function getLedger(user: ScopeUser, dealerId: string, period: { from: string | null; to: string | null }) {
+/** One customer's statement for a period: opening balance, entries with running balance, closing, plus ageing as of today. */
+export async function getLedger(user: ScopeUser, customerId: string, period: { from: string | null; to: string | null }) {
   guard(user);
-  const dealer = await db.dealer.findFirst({ where: { AND: [await dealerScopeWhere(user), { id: dealerId }] }, select: billingSelect });
-  if (!dealer) return null;
+  const customer = await db.customer.findFirst({ where: { AND: [await customerScopeWhere(user), { id: customerId }] }, select: billingSelect });
+  if (!customer) return null;
   const entries = await db.ledgerEntry.findMany({
-    where: { dealerId },
+    where: { customerId },
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
     select: {
       ...ledgerLineSelect,
@@ -284,7 +284,7 @@ export async function getLedger(user: ScopeUser, dealerId: string, period: { fro
   const opening = balanceOf(before);
   const rows = withRunningBalance(shown, opening);
   return {
-    dealer,
+    customer,
     opening,
     rows,
     closing: rows.length ? rows[rows.length - 1].balance : opening,
@@ -294,25 +294,25 @@ export async function getLedger(user: ScopeUser, dealerId: string, period: { fro
 }
 export type LedgerView = NonNullable<Awaited<ReturnType<typeof getLedger>>>;
 
-/** Projects a tax invoice can be tagged with. Call only after getLedger has confirmed the dealer is in scope. */
-export function dealerProjects(dealerId: string) {
-  return db.project.findMany({ where: { dealerId, stage: { not: "CANCELLED" } }, orderBy: { number: "desc" }, select: { id: true, number: true } });
+/** Projects a tax invoice can be tagged with. Call only after getLedger has confirmed the customer is in scope. */
+export function customerProjects(customerId: string) {
+  return db.project.findMany({ where: { customerId, stage: { not: "CANCELLED" } }, orderBy: { number: "desc" }, select: { id: true, number: true } });
 }
 
-/** Balance and overdue per dealer in scope (dealers with no entries show a zero balance). */
+/** Balance and overdue per customer in scope (customers with no entries show a zero balance). */
 export async function listLedgerSummaries(user: ScopeUser) {
   guard(user);
   // ponytail: ages every in-scope ledger in memory; move to SQL aggregates when ledgers reach tens of thousands of rows.
-  const dealers = await db.dealer.findMany({
-    where: await dealerScopeWhere(user),
+  const customers = await db.customer.findMany({
+    where: await customerScopeWhere(user),
     orderBy: { name: "asc" },
     select: {
-      id: true, name: true, dealerCode: true, paymentTerms: true, creditLimit: true, creditDays: true, status: true,
+      id: true, name: true, customerCode: true, paymentTerms: true, creditLimit: true, creditDays: true, status: true,
       ledgerEntries: { select: ledgerLineSelect },
     },
   });
   const today = todayIst();
-  return dealers.map(({ ledgerEntries, ...d }) => ({ ...d, ageing: ageLedger(ledgerEntries.map(toLine), today), entries: ledgerEntries.length }));
+  return customers.map(({ ledgerEntries, ...d }) => ({ ...d, ageing: ageLedger(ledgerEntries.map(toLine), today), entries: ledgerEntries.length }));
 }
 
 // ─── Dashboard figures ───────────────────────────────────────────────────────
@@ -323,12 +323,12 @@ export async function quotationsToSend(user: ScopeUser): Promise<number> {
 
 export async function posPending(user: ScopeUser): Promise<number> {
   guard(user);
-  return db.purchaseOrder.count({ where: { status: "SUBMITTED", dealer: await dealerScopeWhere(user) } });
+  return db.purchaseOrder.count({ where: { status: "SUBMITTED", customer: await customerScopeWhere(user) } });
 }
 
 export async function paymentsToReview(user: ScopeUser): Promise<number> {
   guard(user);
-  return db.paymentSubmission.count({ where: { status: "PENDING", dealer: await dealerScopeWhere(user) } });
+  return db.paymentSubmission.count({ where: { status: "PENDING", customer: await customerScopeWhere(user) } });
 }
 
 /** Σ positive balances in scope, rupees. As of today. */
@@ -354,7 +354,7 @@ export async function commerciallyCleared(projectId: string): Promise<boolean> {
   const p = await db.project.findUnique({
     where: { id: projectId },
     select: {
-      dealer: { select: { paymentTerms: true } },
+      customer: { select: { paymentTerms: true } },
       purchaseOrders: { where: { status: "ACCEPTED" }, select: { id: true }, take: 1 },
       proformaInvoices: { where: { status: "ISSUED" }, select: { total: true }, take: 1 },
       payments: { where: { status: "ACCEPTED" }, select: { amount: true } },
@@ -362,7 +362,7 @@ export async function commerciallyCleared(projectId: string): Promise<boolean> {
   });
   if (!p) return false;
   return isCommerciallyCleared({
-    paymentTerms: p.dealer.paymentTerms,
+    paymentTerms: p.customer.paymentTerms,
     poAccepted: p.purchaseOrders.length > 0,
     paid: p.payments.reduce((s, x) => s.plus(x.amount), new D(0)),
     proformaTotal: p.proformaInvoices[0]?.total ?? null,

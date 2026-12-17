@@ -26,7 +26,7 @@ export const lowerFirst = (s: string) => s.replace(/^[A-Z](?=[a-z])/, (c) => c.t
 export type DimensionId =
   | "month"
   | "year"
-  | "dealer"
+  | "customer"
   | "drugName"
   | "state"
   | "region"
@@ -57,7 +57,7 @@ export type DateBasisId = "submitted" | "closure" | "po";
 /** Measure values of one row; null = not available yet (pending module), never a stand-in 0. */
 export type MeasureValues = Partial<Record<MeasureId, number | null>>;
 
-export type ReportSection = "time" | "dealers" | "outcomes" | "geography" | "finance" | "operations";
+export type ReportSection = "time" | "customers" | "outcomes" | "geography" | "finance" | "operations";
 
 /** QC Head works on validations, not commercials: no money measures or money reports, enforced by the engine. */
 export { canSeeMoney } from "@/src/lib/permissions";

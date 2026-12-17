@@ -30,9 +30,9 @@ export async function lockRequest(tx: Tx, id: string) {
     status: RequestStatus;
     currentRevisionId: string | null;
     signedAt: Date | null;
-    dealerId: string;
+    customerId: string;
     stage: ProjectStage;
-  }[]>`SELECT f.status, f."currentRevisionId", f."signedAt", p."dealerId", p.stage
+  }[]>`SELECT f.status, f."currentRevisionId", f."signedAt", p."customerId", p.stage
       FROM "RequestForm" f JOIN "Project" p ON p.id = f."projectId"
       WHERE f.id = ${id} FOR UPDATE OF f, p`;
   return request;
@@ -111,7 +111,7 @@ function findToken(raw: string) {
           requestRevision: {
             include: {
               signatories: { orderBy: { order: "asc" } },
-              requestForm: { include: { project: { include: { dealer: { select: { name: true } } } } } },
+              requestForm: { include: { project: { include: { customer: { select: { name: true } } } } } },
             },
           },
         },

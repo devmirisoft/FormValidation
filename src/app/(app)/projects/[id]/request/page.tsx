@@ -7,7 +7,7 @@ import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { card, iconProps, textLink } from "@/src/components/ui/styles";
 import { can } from "@/src/lib/permissions";
 import { signedUrl } from "@/src/lib/storage";
-import { Loading } from "@/src/modules/dealers/components/Loading";
+import { Loading } from "@/src/modules/customers/components/Loading";
 import { formatDate } from "@/src/modules/dashboard/admin/types";
 import { CancelRequestButton, ResendLinkButton, ReviseButton, RevisionDecision } from "@/src/modules/request-form/components/RequestActions";
 import { RequestView } from "@/src/modules/request-form/components/RequestView";
@@ -42,15 +42,15 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
   const cancelled = form.status === "CANCELLED";
   const canEdit = can(user, "requestForm", "edit") && !cancelled && project.stage !== "LOCKED";
   const draftOpen = !latest.submittedAt && !cancelled;
-  const canApprove = state === "PENDING" && (await canApproveRevision(user, project.dealer.id));
+  const canApprove = state === "PENDING" && (await canApproveRevision(user, project.customer.id));
   const canRevise = canEdit && !!latest.submittedAt && (form.status === "AWAITING_SIGNATURES" || form.status === "SIGNED") && project.stage !== "LOCKED";
-  const canResend = canEdit && user.role !== "DEALER" && isSigningOpen(form) && rev.id === form.currentRevisionId;
+  const canResend = canEdit && user.role !== "CUSTOMER" && isSigningOpen(form) && rev.id === form.currentRevisionId;
   const base = `/projects/${project.id}/request`;
   const revQuery = `?rev=${rev.revisionNo}`;
 
   const data = readDraft(rev.data);
   const notes: ReactNode[] = [];
-  if (search.signingEmail === "failed") notes.push(user.role === "DEALER"
+  if (search.signingEmail === "failed") notes.push(user.role === "CUSTOMER"
     ? "Your request was submitted. Some signing emails could not be sent. Contact Omsons for new links."
     : "The request was submitted. Some signing emails could not be sent. Use Resend link to try again.");
   if (cancelled) notes.push(<>This request was cancelled{project.cancelledReason ? `: ${project.cancelledReason}` : "."}</>);
@@ -87,7 +87,7 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
           <a href={`/api/projects/${project.id}/request/pdf${revQuery}`} className={buttonClass("secondary")}>
             <Download {...iconProps} /> Download PDF
           </a>
-          {canRevise && <ReviseButton projectId={project.id} nextRevision={revisionLabel(latest.revisionNo + 1)} needsApproval={user.role === "DEALER"} />}
+          {canRevise && <ReviseButton projectId={project.id} nextRevision={revisionLabel(latest.revisionNo + 1)} needsApproval={user.role === "CUSTOMER"} />}
           {canApprove && <RevisionDecision projectId={project.id} revisionId={rev.id} revision={revisionLabel(rev.revisionNo)} />}
           {draftOpen && canEdit && (
             <Link href={`/fillForm/${project.id}`} className={buttonClass("primary")}>
@@ -109,7 +109,7 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
         <SectionNav />
         <RequestView
           data={data}
-          dealer={data.dealer ?? toSnapshot(project.dealer)}
+          customer={data.customer ?? toSnapshot(project.customer)}
           signatories={rev.signatories.length ? rev.signatories : null}
           fileHref={(fileId) => signedUrl(fileId)}
           signatoryAction={canResend ? (s) => <ResendLinkButton signatoryId={s.id} name={s.name} /> : undefined}

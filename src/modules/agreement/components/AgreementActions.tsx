@@ -8,7 +8,7 @@ import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { SignaturePad, type SignaturePadHandle } from "@/src/components/ui/SignaturePad";
 import { focusRing, iconProps, input } from "@/src/components/ui/styles";
-import { dangerButton, useAction } from "@/src/modules/dealers/components/ActionButtons";
+import { dangerButton, useAction } from "@/src/modules/customers/components/ActionButtons";
 import {
   approveChangeRequest,
   createNewVersion,

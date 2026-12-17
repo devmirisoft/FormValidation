@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   redirects: () => [
-    { source: "/customers/:path*", destination: "/dealers/:path*", permanent: true },
+    { source: "/dealers/:path*", destination: "/customers/:path*", permanent: true },
     { source: "/projects/new", destination: "/fillForm", permanent: false },
     { source: "/projects/:id/request/edit", destination: "/fillForm/:id", permanent: false },
   ],

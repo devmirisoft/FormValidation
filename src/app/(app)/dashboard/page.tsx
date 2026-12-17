@@ -33,7 +33,7 @@ async function RoleDashboard({ searchParams }: { searchParams: PageProps<"/dashb
       {actions.length > 0 && (
         <section className="mt-10">
           <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className={sectionHeading}>{user.role === "DEALER" ? "Needs your action" : "Needs attention"}</h2>
+            <h2 className={sectionHeading}>{user.role === "CUSTOMER" ? "Needs your action" : "Needs attention"}</h2>
             <p className={caption}>As of today</p>
           </div>
           <ActionQueue items={actions} />

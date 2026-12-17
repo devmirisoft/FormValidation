@@ -100,13 +100,13 @@ export const REPORTS = [
     defaultBasis: "submitted",
   },
   {
-    id: "dealer-wise",
-    title: "Dealer-wise",
-    description: "Projects and results per dealer.",
-    section: "dealers",
+    id: "customer-wise",
+    title: "Customer-wise",
+    description: "Projects and results per customer.",
+    section: "customers",
     icon: Building2,
     kind: "grouped",
-    dimension: "dealer",
+    dimension: "customer",
     measures: ["projects", "active", "closed", "passRate", "poValue", "outstanding"],
     tiles: ["projects", "active", "passRate", "outstanding"],
     chart: { measure: "projects", type: "bar", top: 10 },
@@ -117,7 +117,7 @@ export const REPORTS = [
     id: "drug-wise",
     title: "Drug name-wise",
     description: "Projects and results per test product.",
-    section: "dealers",
+    section: "customers",
     icon: Pill,
     kind: "grouped",
     dimension: "drugName",
@@ -152,7 +152,7 @@ export const REPORTS = [
   {
     id: "state-wise",
     title: "State-wise",
-    description: "Projects per dealer state.",
+    description: "Projects per customer state.",
     section: "geography",
     icon: MapIcon,
     kind: "grouped",
@@ -180,7 +180,7 @@ export const REPORTS = [
   {
     id: "city-wise",
     title: "City-wise",
-    description: "Projects per dealer city.",
+    description: "Projects per customer city.",
     section: "geography",
     icon: MapPin,
     kind: "grouped",
@@ -231,9 +231,9 @@ export const REPORTS = [
  */
 export const SECTIONS: Record<ReportSection, { title: string; description: string }> = {
   time: { title: "Time", description: "Projects per month or per year, or every project in a period you choose." },
-  dealers: { title: "Dealers and products", description: "Projects and results per dealer or per test product." },
+  customers: { title: "Customers and products", description: "Projects and results per customer or per test product." },
   outcomes: { title: "Outcomes", description: "Projects whose validation passed or failed." },
-  geography: { title: "Geography", description: "Projects per dealer state, region or city." },
+  geography: { title: "Geography", description: "Projects per customer state, region or city." },
   finance: { title: "Finance", description: "Projects and money by PO value band." },
   operations: { title: "Operations", description: "Open projects by days since the request was submitted." },
 };

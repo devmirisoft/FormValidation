@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/src/lib/db";
-import { gstCodeFor } from "@/src/modules/dealers/options";
+import { gstCodeFor } from "@/src/modules/customers/options";
 import { accountsSession, attempt, audit, fail, fromZod, inTx, type ActionResult } from "./access";
 import { companySettingsSchema } from "./schema";
 

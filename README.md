@@ -1,8 +1,8 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
-## Dealer Master
+## Customer Master
 
-The Dealer Master lives at `/dealers`. Existing Dealer codes, user IDs, and validation-request history carry over through the data-preserving migration. Older bookmarks redirect to the Dealer routes.
+The Customer Master lives at `/customers`. Existing Customer codes, user IDs, and validation-request history carry over through the data-preserving migration. Older bookmarks redirect to the Customer routes.
 
 To provision the two test logins in a development or test database, set `NODE_ENV` to `development` or `test`, configure the admin seed settings in `.env.example`, and run:
 

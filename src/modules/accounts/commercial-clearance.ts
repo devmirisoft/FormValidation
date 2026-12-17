@@ -1,7 +1,7 @@
 // "Commercially cleared": the only accounts fact the QC Head may see (a boolean, never an amount).
-// PROVISIONAL rule from the Accounts sheet, driven by the dealer's payment-terms setting — TODO confirm with Omsons:
-//   CREDIT dealers:  the purchase order is accepted.
-//   ADVANCE dealers: the purchase order is accepted AND accepted payments for the project cover the proforma total.
+// PROVISIONAL rule from the Accounts sheet, driven by the customer's payment-terms setting — TODO confirm with Omsons:
+//   CREDIT customers:  the purchase order is accepted.
+//   ADVANCE customers: the purchase order is accepted AND accepted payments for the project cover the proforma total.
 import { Prisma } from "@/src/generated/prisma/browser";
 import type { PaymentTerms } from "@/src/generated/prisma/enums";
 

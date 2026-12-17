@@ -29,7 +29,7 @@ export const REGION_LABELS: Record<SalesRegion, string> = {
   CENTRAL: "Central",
 };
 
-/** State or union territory → its cities. Names match the dealer master's INDIAN_STATES. */
+/** State or union territory → its cities. Names match the customer master's INDIAN_STATES. */
 export const CITIES_BY_STATE: ReadonlyMap<string, readonly string[]> = new Map(
   [...places.states, ...places.union_territories].map((s) => [s.name, s.cities]),
 );
@@ -52,11 +52,11 @@ export function cityName(key: string): string {
   return i > 0 ? key.slice(0, i) : key;
 }
 
-// ---- Reports: a dealer's region ----
+// ---- Reports: a customer's region ----
 
-/** Every INTERNATIONAL dealer, whatever its state. */
+/** Every INTERNATIONAL customer, whatever its state. */
 export const INTERNATIONAL = "International";
-/** A domestic dealer whose state isn't mapped to a region yet. */
+/** A domestic customer whose state isn't mapped to a region yet. */
 export const UNMAPPED = "Unmapped";
 export const REPORT_REGIONS: readonly string[] = [...SALES_REGIONS, INTERNATIONAL, UNMAPPED];
 

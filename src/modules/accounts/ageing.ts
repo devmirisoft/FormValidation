@@ -20,7 +20,7 @@ export type LedgerLine = {
   reversesId: string | null;
 };
 
-/** Σdebit − Σcredit. Positive = the dealer owes Omsons. */
+/** Σdebit − Σcredit. Positive = the customer owes Omsons. */
 export const balanceOf = (rows: Pick<LedgerLine, "debit" | "credit">[]): Decimal =>
   rows.reduce((s, r) => s.plus(r.debit).minus(r.credit), new D(0));
 

@@ -14,7 +14,7 @@ datasource db {
 enum Role {
   ADMIN
   STAFF
-  DEALER
+  CUSTOMER
   QC_HEAD
 }
 
@@ -87,7 +87,7 @@ enum AuthTokenType {
   RESET
 }
 
-enum DealerType {
+enum CustomerType {
   DOMESTIC
   INTERNATIONAL
 }
@@ -97,7 +97,7 @@ enum PaymentTerms {
   ADVANCE
 }
 
-enum DealerStatus {
+enum CustomerStatus {
   ACTIVE
   INACTIVE
 }
@@ -118,19 +118,19 @@ enum ChangeStatus {
   REJECTED
 }
 
-enum DealerDocumentType {
+enum CustomerDocumentType {
   NDA
   OTHER
 }
 
-/// Dealer master. Never deleted: set status INACTIVE instead.
-/// Cross-field rules (credit terms, GSTIN/state) live in modules/dealers/schema.ts, with DB checks in the migration.
-model Dealer {
+/// Customer master. Never deleted: set status INACTIVE instead.
+/// Cross-field rules (credit terms, GSTIN/state) live in modules/customers/schema.ts, with DB checks in the migration.
+model Customer {
   id                String              @id @default(cuid())
-  /// OMC-0001 sequence (modules/dealers/code.ts); ADMIN may override.
-  dealerCode        String              @unique
+  /// OMC-0001 sequence (modules/customers/code.ts); ADMIN may override.
+  customerCode      String              @unique
   name              String
-  type              DealerType
+  type              CustomerType
   /// Postgres unique allows many NULLs, so this is "unique when present".
   gstin             String?             @unique
   pan               String?
@@ -146,15 +146,15 @@ model Dealer {
   remarks           String?
   assignedStaffId   String
   assignedStaff     User                @relation("AssignedStaff", fields: [assignedStaffId], references: [id])
-  status            DealerStatus        @default(ACTIVE)
+  status            CustomerStatus      @default(ACTIVE)
   deactivatedReason String?
   createdById       String
-  createdBy         User                @relation("DealerCreatedBy", fields: [createdById], references: [id])
+  createdBy         User                @relation("CustomerCreatedBy", fields: [createdById], references: [id])
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
   users             User[]              @relation("PortalUsers")
-  contacts          DealerContact[]
-  documents         DealerDocument[]
+  contacts          CustomerContact[]
+  documents         CustomerDocument[]
   pendingChanges    PendingChange[]
   projects          Project[]
   quotations        Quotation[]
@@ -172,10 +172,10 @@ model Dealer {
   @@index([type])
 }
 
-model DealerContact {
+model CustomerContact {
   id               String      @id @default(cuid())
-  dealerId         String
-  dealer           Dealer      @relation(fields: [dealerId], references: [id])
+  customerId       String
+  customer         Customer    @relation(fields: [customerId], references: [id])
   name             String
   designation      Designation
   designationOther String?
@@ -193,8 +193,8 @@ model DealerContact {
   updatedAt        DateTime    @updatedAt
   signatories      Signatory[]
 
-  @@unique([dealerId, priority])
-  @@unique([dealerId, email])
+  @@unique([customerId, priority])
+  @@unique([customerId, email])
 }
 
 model UploadedFile {
@@ -207,7 +207,7 @@ model UploadedFile {
   uploadedById          String
   uploadedBy            User                @relation(fields: [uploadedById], references: [id])
   createdAt             DateTime            @default(now())
-  dealerDocs            DealerDocument[]
+  customerDocs          CustomerDocument[]
   agreementSignature    AgreementSignatory?
   /// Set for attachments of a request form; a draft may only reference its own request's files.
   requestFormId         String?
@@ -220,35 +220,35 @@ model UploadedFile {
   @@index([requestFormId])
 }
 
-model DealerDocument {
-  id           String             @id @default(cuid())
-  dealerId     String
-  dealer       Dealer             @relation(fields: [dealerId], references: [id])
-  type         DealerDocumentType
+model CustomerDocument {
+  id           String               @id @default(cuid())
+  customerId   String
+  customer     Customer             @relation(fields: [customerId], references: [id])
+  type         CustomerDocumentType
   title        String
   /// Exactly one of fileId (an upload) and agreementId (an agreement signed in the app) is set (DB check).
   fileId       String?
-  file         UploadedFile?      @relation(fields: [fileId], references: [id], onDelete: Restrict)
-  agreementId  String?            @unique
-  agreement    Agreement?         @relation(fields: [agreementId], references: [id], onDelete: Restrict)
-  signedOn     DateTime?          @db.Date
-  validUntil   DateTime?          @db.Date
+  file         UploadedFile?        @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  agreementId  String?              @unique
+  agreement    Agreement?           @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  signedOn     DateTime?            @db.Date
+  validUntil   DateTime?            @db.Date
   uploadedById String
-  uploadedBy   User               @relation(fields: [uploadedById], references: [id])
-  createdAt    DateTime           @default(now())
+  uploadedBy   User                 @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime             @default(now())
 
-  @@index([dealerId])
+  @@index([customerId])
 }
 
 /// A requested edit that is applied only once approved. changes = { field: { from, to } }.
 model PendingChange {
   id            String       @id @default(cuid())
-  /// "Dealer" | "DealerContact" | "RequestRevision"
+  /// "Customer" | "CustomerContact" | "RequestRevision"
   entity        String
   entityId      String
-  /// The dealer the change belongs to (denormalised so approvers' scope is one filter).
-  dealerId      String
-  dealer        Dealer       @relation(fields: [dealerId], references: [id])
+  /// The customer the change belongs to (denormalised so approvers' scope is one filter).
+  customerId    String
+  customer      Customer     @relation(fields: [customerId], references: [id])
   requestedById String
   requestedBy   User         @relation("ChangeRequestedBy", fields: [requestedById], references: [id])
   changes       Json
@@ -259,7 +259,7 @@ model PendingChange {
   createdAt     DateTime     @default(now())
   reviewedAt    DateTime?
 
-  @@index([status, dealerId])
+  @@index([status, customerId])
 }
 
 /// In-app notification. Email delivery comes later.
@@ -319,9 +319,9 @@ model User {
   territoryStates         String[]                 @default([])
   /// SM only: "City, State" keys from public/data/places.json (lib/territory.ts).
   territoryCities         String[]                 @default([])
-  /// Set if and only if role = DEALER (DB check constraint).
-  dealerId                String?
-  dealer                  Dealer?                  @relation("PortalUsers", fields: [dealerId], references: [id])
+  /// Set if and only if role = CUSTOMER (DB check constraint).
+  customerId              String?
+  customer                Customer?                @relation("PortalUsers", fields: [customerId], references: [id])
   /// Increment to invalidate every existing session for this user.
   sessionVersion          Int                      @default(0)
   failedLoginCount        Int                      @default(0)
@@ -331,11 +331,11 @@ model User {
   updatedAt               DateTime                 @updatedAt
   authTokens              AuthToken[]
   auditLogs               AuditLog[]
-  assignedDealers         Dealer[]                 @relation("AssignedStaff")
-  createdDealers          Dealer[]                 @relation("DealerCreatedBy")
-  portalContact           DealerContact?
+  assignedCustomers       Customer[]               @relation("AssignedStaff")
+  createdCustomers        Customer[]               @relation("CustomerCreatedBy")
+  portalContact           CustomerContact?
   uploadedFiles           UploadedFile[]
-  uploadedDocuments       DealerDocument[]
+  uploadedDocuments       CustomerDocument[]
   requestedChanges        PendingChange[]          @relation("ChangeRequestedBy")
   reviewedChanges         PendingChange[]          @relation("ChangeReviewedBy")
   notifications           Notification[]
@@ -358,7 +358,7 @@ model User {
   agreementChangeRequests AgreementChangeRequest[] @relation("AgreementChangeRequestedBy")
   agreementChangeReviews  AgreementChangeRequest[] @relation("AgreementChangeReviewedBy")
 
-  @@index([dealerId])
+  @@index([customerId])
   @@index([reportsToId])
   @@index([region])
 }
@@ -422,8 +422,8 @@ model Project {
   id               String              @id @default(cuid())
   /// OFV-0001 sequence (modules/request-form/numbering.ts).
   number           String              @unique
-  dealerId         String
-  dealer           Dealer              @relation(fields: [dealerId], references: [id])
+  customerId       String
+  customer         Customer            @relation(fields: [customerId], references: [id])
   stage            ProjectStage        @default(REQUEST)
   cancelledReason  String?
   createdById      String
@@ -442,7 +442,7 @@ model Project {
   payments         PaymentSubmission[]
   ledgerEntries    LedgerEntry[]
 
-  @@index([dealerId])
+  @@index([customerId])
   @@index([stage])
   // Report periods and the drug-name breakdown (modules/reports).
   @@index([createdAt])
@@ -486,7 +486,7 @@ model RequestRevision {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   submittedAt   DateTime?
-  /// Dealer revisions only: the staff member (or admin) who approved or rejected it.
+  /// Customer revisions only: the staff member (or admin) who approved or rejected it.
   approvedById  String?
   approvedBy    User?        @relation("RevisionApprovedBy", fields: [approvedById], references: [id])
   approvedAt    DateTime?
@@ -499,11 +499,11 @@ model RequestRevision {
   @@unique([requestFormId, revisionNo])
 }
 
-/// A dealer signatory of one revision. Signs by emailed link + OTP.
+/// A customer signatory of one revision. Signs by emailed link + OTP.
 model Signatory {
-  id                String          @id @default(cuid())
+  id                String           @id @default(cuid())
   requestRevisionId String
-  requestRevision   RequestRevision @relation(fields: [requestRevisionId], references: [id])
+  requestRevision   RequestRevision  @relation(fields: [requestRevisionId], references: [id])
   /// 1-based position on the form.
   order             Int
   name              String
@@ -511,7 +511,7 @@ model Signatory {
   /// Stored lowercase.
   email             String
   contactId         String?
-  contact           DealerContact?  @relation(fields: [contactId], references: [id])
+  contact           CustomerContact? @relation(fields: [contactId], references: [id])
   /// Set when the signatory verified the emailed OTP: this is the signature.
   otpVerifiedAt     DateTime?
   signedIp          String?
@@ -571,7 +571,7 @@ enum QuotationStatus {
   SENT
   ACCEPTED
   REJECTED
-  /// The dealer asked for changes; staff revise it into the next version.
+  /// The customer asked for changes; staff revise it into the next version.
   REVISION_REQUESTED
   SUPERSEDED
   CANCELLED
@@ -663,8 +663,8 @@ model Quotation {
   version         Int
   projectId       String
   project         Project           @relation(fields: [projectId], references: [id])
-  dealerId        String
-  dealer          Dealer            @relation(fields: [dealerId], references: [id])
+  customerId      String
+  customer        Customer          @relation(fields: [customerId], references: [id])
   status          QuotationStatus   @default(DRAFT)
   validUntil      DateTime          @db.Date
   placeOfSupply   String
@@ -682,9 +682,9 @@ model Quotation {
   total           Decimal           @db.Decimal(14, 2)
   amountInWords   String
   terms           String
-  /// Staff only (e.g. why a discount was given). Never returned to dealers.
+  /// Staff only (e.g. why a discount was given). Never returned to customers.
   internalNote    String?
-  /// The dealer's reason for rejecting or asking for a revision.
+  /// The customer's reason for rejecting or asking for a revision.
   customerComment String?
   sentAt          DateTime?
   decidedAt       DateTime?
@@ -700,7 +700,7 @@ model Quotation {
 
   @@unique([number, version])
   @@index([projectId])
-  @@index([dealerId, status])
+  @@index([customerId, status])
   @@index([status])
 }
 
@@ -730,8 +730,8 @@ model ProformaInvoice {
   quotation       Quotation      @relation(fields: [quotationId], references: [id])
   projectId       String
   project         Project        @relation(fields: [projectId], references: [id])
-  dealerId        String
-  dealer          Dealer         @relation(fields: [dealerId], references: [id])
+  customerId      String
+  customer        Customer       @relation(fields: [customerId], references: [id])
   placeOfSupply   String
   taxType         TaxType
   gstRate         Decimal        @db.Decimal(5, 2)
@@ -753,16 +753,16 @@ model ProformaInvoice {
   cancelledAt     DateTime?
 
   @@index([projectId])
-  @@index([dealerId])
+  @@index([customerId])
 }
 
-/// The dealer's purchase order for a project, uploaded by the dealer or recorded by staff, then reviewed.
+/// The customer's purchase order for a project, uploaded by the customer or recorded by staff, then reviewed.
 model PurchaseOrder {
   id           String              @id @default(cuid())
   projectId    String
   project      Project             @relation(fields: [projectId], references: [id])
-  dealerId     String
-  dealer       Dealer              @relation(fields: [dealerId], references: [id])
+  customerId   String
+  customer     Customer            @relation(fields: [customerId], references: [id])
   poNumber     String
   poDate       DateTime            @db.Date
   amount       Decimal             @db.Decimal(14, 2)
@@ -779,16 +779,16 @@ model PurchaseOrder {
   createdAt    DateTime            @default(now())
 
   @@index([projectId])
-  @@index([dealerId, status])
+  @@index([customerId, status])
   @@index([status])
 }
 
-/// A payment the dealer says they made. Never edited: a correction is a new submission.
+/// A payment the customer says they made. Never edited: a correction is a new submission.
 /// Accepting it posts the ledger credit (LedgerEntry.sourceId = this id).
 model PaymentSubmission {
   id            String        @id @default(cuid())
-  dealerId      String
-  dealer        Dealer        @relation(fields: [dealerId], references: [id])
+  customerId    String
+  customer      Customer      @relation(fields: [customerId], references: [id])
   projectId     String?
   project       Project?      @relation(fields: [projectId], references: [id])
   amount        Decimal       @db.Decimal(14, 2)
@@ -808,17 +808,17 @@ model PaymentSubmission {
   reviewedAt    DateTime?
   createdAt     DateTime      @default(now())
 
-  @@index([dealerId, status])
+  @@index([customerId, status])
   @@index([status])
   @@index([projectId])
 }
 
-/// Dealer ledger. Append-only (a DB trigger rejects UPDATE and DELETE): a correction is a reversal entry
+/// Customer ledger. Append-only (a DB trigger rejects UPDATE and DELETE): a correction is a reversal entry
 /// (reversesId = the entry it cancels, sides swapped) plus a new entry. Balance = Σdebit − Σcredit.
 model LedgerEntry {
   id          String          @id @default(cuid())
-  dealerId    String
-  dealer      Dealer          @relation(fields: [dealerId], references: [id])
+  customerId  String
+  customer    Customer        @relation(fields: [customerId], references: [id])
   projectId   String?
   project     Project?        @relation(fields: [projectId], references: [id])
   date        DateTime        @db.Date
@@ -830,7 +830,7 @@ model LedgerEntry {
   /// The PaymentSubmission a PAYMENT entry came from.
   sourceId    String?         @unique
   narration   String
-  /// INVOICE only: date + the dealer's credit days.
+  /// INVOICE only: date + the customer's credit days.
   dueDate     DateTime?       @db.Date
   createdById String
   createdBy   User            @relation(fields: [createdById], references: [id])
@@ -839,7 +839,7 @@ model LedgerEntry {
   reverses    LedgerEntry?    @relation("Reversal", fields: [reversesId], references: [id])
   reversedBy  LedgerEntry?    @relation("Reversal")
 
-  @@index([dealerId, date])
+  @@index([customerId, date])
   @@index([projectId])
 }
 
@@ -880,8 +880,8 @@ model Agreement {
   previousVersionId String?                  @unique
   previousVersion   Agreement?               @relation("AgreementVersions", fields: [previousVersionId], references: [id])
   nextVersion       Agreement?               @relation("AgreementVersions")
-  dealerId          String
-  dealer            Dealer                   @relation(fields: [dealerId], references: [id])
+  customerId        String
+  customer          Customer                 @relation(fields: [customerId], references: [id])
   type              AgreementType
   title             String
   status            AgreementStatus          @default(DRAFT)
@@ -906,10 +906,10 @@ model Agreement {
   signatories       AgreementSignatory[]
   changeRequests    AgreementChangeRequest[] @relation("ChangeRequestAgreement")
   resultOf          AgreementChangeRequest?  @relation("ChangeRequestResult")
-  document          DealerDocument?
+  document          CustomerDocument?
 
   @@unique([number, version])
-  @@index([dealerId, status])
+  @@index([customerId, status])
   @@index([status])
 }
 

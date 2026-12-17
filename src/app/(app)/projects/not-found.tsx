@@ -11,7 +11,7 @@ export default function ProjectNotFound() {
         <EmptyState
           icon={SearchX}
           title="Request not found"
-          description="It may not exist, or it belongs to a dealer outside your team."
+          description="It may not exist, or it belongs to a customer outside your team."
           action={<Link href="/projects" className={buttonClass("secondary")}>Back to validation requests</Link>}
         />
       </div>

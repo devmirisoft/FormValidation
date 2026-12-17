@@ -2,9 +2,9 @@ import type { Prisma } from "@/src/generated/prisma/client";
 import type { AgreementStatus, AgreementType } from "@/src/generated/prisma/enums";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
-import { dealerScopeWhere, type ScopeUser } from "@/src/lib/scope";
+import { customerScopeWhere, type ScopeUser } from "@/src/lib/scope";
 import { currentTurn } from "@/src/lib/signatures";
-import { DESIGNATION_LABELS, TERMS_LABELS, TYPE_LABELS as CUSTOMER_TYPE_LABELS, formatINR } from "@/src/modules/dealers/options";
+import { DESIGNATION_LABELS, TERMS_LABELS, TYPE_LABELS as CUSTOMER_TYPE_LABELS, formatINR } from "@/src/modules/customers/options";
 import { formatPrintDate, formatTime24 } from "@/src/modules/request-form/options";
 import { formatDate } from "@/src/modules/dashboard/admin/types";
 import { signedUrl } from "@/src/lib/storage";
@@ -16,28 +16,28 @@ import { draftSignatorySchema, type DraftSignatory } from "./schema";
 export const isAgreementAdmin = (user: ScopeUser) => user.role === "ADMIN" && can(user, "agreement", "edit");
 
 /** Customers only ever see agreements that were sent to them (never drafts). */
-export const visibleTo = (user: ScopeUser): Prisma.AgreementWhereInput => (user.role === "DEALER" ? { sentAt: { not: null } } : {});
+export const visibleTo = (user: ScopeUser): Prisma.AgreementWhereInput => (user.role === "CUSTOMER" ? { sentAt: { not: null } } : {});
 
 /**
  * The customer if `user` may see its agreements: agreement view permission AND the customer in scope.
  * Null for no permission (QC Head), missing and out-of-scope alike, so callers answer 404 for all three.
  */
-export async function getAgreementCustomer(user: ScopeUser, dealerId: string) {
+export async function getAgreementCustomer(user: ScopeUser, customerId: string) {
   if (!can(user, "agreement", "view")) return null;
-  return db.dealer.findFirst({
-    where: { AND: [await dealerScopeWhere(user), { id: dealerId }] },
-    select: { id: true, name: true, dealerCode: true, status: true, assignedStaffId: true },
+  return db.customer.findFirst({
+    where: { AND: [await customerScopeWhere(user), { id: customerId }] },
+    select: { id: true, name: true, customerCode: true, status: true, assignedStaffId: true },
   });
 }
 
 export type AgreementListFilters = { number: string; type: AgreementType | ""; title: string; status: AgreementStatus | "" };
 
-/** Call only after getAgreementCustomer() succeeded for this dealer. */
-export function listAgreements(user: ScopeUser, dealerId: string, f: AgreementListFilters) {
+/** Call only after getAgreementCustomer() succeeded for this customer. */
+export function listAgreements(user: ScopeUser, customerId: string, f: AgreementListFilters) {
   const contains = (v: string) => ({ contains: v, mode: "insensitive" as const });
   return db.agreement.findMany({
     where: {
-      dealerId,
+      customerId,
       ...visibleTo(user),
       ...(f.number ? { number: contains(f.number) } : {}),
       ...(f.title ? { title: contains(f.title) } : {}),
@@ -50,11 +50,11 @@ export function listAgreements(user: ScopeUser, dealerId: string, f: AgreementLi
 }
 
 /** One agreement of a customer `user` can see; null otherwise (404). */
-export async function getAgreement(user: ScopeUser, dealerId: string, agreementId: string) {
-  const customer = await getAgreementCustomer(user, dealerId);
+export async function getAgreement(user: ScopeUser, customerId: string, agreementId: string) {
+  const customer = await getAgreementCustomer(user, customerId);
   if (!customer) return null;
   const agreement = await db.agreement.findFirst({
-    where: { id: agreementId, dealerId, ...visibleTo(user) },
+    where: { id: agreementId, customerId, ...visibleTo(user) },
     include: {
       signatories: { orderBy: { order: "asc" }, include: { user: { select: { status: true } } } },
       createdBy: { select: { name: true } },
@@ -68,9 +68,9 @@ export async function getAgreement(user: ScopeUser, dealerId: string, agreementI
 export type AgreementDetail = NonNullable<Awaited<ReturnType<typeof getAgreement>>>;
 
 /** Every version sharing the number, newest first. Customers see only sent versions. */
-export function getVersions(user: ScopeUser, dealerId: string, number: string) {
+export function getVersions(user: ScopeUser, customerId: string, number: string) {
   return db.agreement.findMany({
-    where: { dealerId, number, ...visibleTo(user) },
+    where: { customerId, number, ...visibleTo(user) },
     orderBy: { version: "desc" },
     select: { id: true, version: true, status: true, createdAt: true, sentAt: true, completedAt: true, voidReason: true },
   });
@@ -86,9 +86,9 @@ export function getTimeline(agreementId: string) {
 }
 
 /** Change requests on every version of the number, newest first. */
-export function getChangeRequests(dealerId: string, number: string) {
+export function getChangeRequests(customerId: string, number: string) {
   return db.agreementChangeRequest.findMany({
-    where: { agreement: { dealerId, number } },
+    where: { agreement: { customerId, number } },
     orderBy: { createdAt: "desc" },
     include: {
       agreement: { select: { id: true, version: true, status: true } },
@@ -109,10 +109,10 @@ const designationOf = (c: { designation: keyof typeof DESIGNATION_LABELS; design
   c.designation === "OTHER" ? (c.designationOther ?? "") : DESIGNATION_LABELS[c.designation];
 
 /** Merge field values from Customer Master + CompanySettings. agreement.date is the send date (today for a draft). */
-export async function getMergeValues(dealerId: string, agreement: { number: string; version: number; sentAt: Date | null }): Promise<MergeValues> {
+export async function getMergeValues(customerId: string, agreement: { number: string; version: number; sentAt: Date | null }): Promise<MergeValues> {
   const [c, company] = await Promise.all([
-    db.dealer.findUniqueOrThrow({
-      where: { id: dealerId },
+    db.customer.findUniqueOrThrow({
+      where: { id: customerId },
       include: { contacts: true, assignedStaff: { select: { name: true } } },
     }),
     db.companySettings.findUnique({ where: { id: 1 }, select: { legalName: true, address: true, gstin: true } }),
@@ -121,7 +121,7 @@ export async function getMergeValues(dealerId: string, agreement: { number: stri
   const credit = c.paymentTerms === "CREDIT";
   return {
     "customer.name": c.name,
-    "customer.code": c.dealerCode,
+    "customer.code": c.customerCode,
     "customer.type": CUSTOMER_TYPE_LABELS[c.type],
     "customer.address": [c.addressLine1, c.addressLine2].filter(Boolean).join(", "),
     "customer.city": c.city,
@@ -148,11 +148,11 @@ export async function getMergeValues(dealerId: string, agreement: { number: stri
 export type CustomerSigner = { userId: string | null; contactId: string; name: string; designation: string; portalStatus: "ACTIVE" | "INVITED" | "DEACTIVATED" | null };
 
 /** Who may be picked as a signer: active admins for Omsons; this customer's active contacts (with their portal login, if any). */
-export async function getSignerOptions(dealerId: string) {
+export async function getSignerOptions(customerId: string) {
   const [admins, contacts] = await Promise.all([
     db.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.dealerContact.findMany({
-      where: { dealerId, isActive: true },
+    db.customerContact.findMany({
+      where: { customerId, isActive: true },
       orderBy: { priority: "asc" },
       include: { portalUser: { select: { id: true, status: true } } },
     }),
@@ -168,8 +168,8 @@ export async function getSignerOptions(dealerId: string) {
 }
 
 /** One customer row from the decision maker (else priority 1) and one Omsons row for the creating admin. */
-export async function defaultSignatories(dealerId: string, adminId: string): Promise<DraftSignatory[]> {
-  const { omsons, customer, defaultContactId } = await getSignerOptions(dealerId);
+export async function defaultSignatories(customerId: string, adminId: string): Promise<DraftSignatory[]> {
+  const { omsons, customer, defaultContactId } = await getSignerOptions(customerId);
   const c = customer.find((x) => x.contactId === defaultContactId);
   const admin = omsons.find((a) => a.id === adminId);
   return [
@@ -195,20 +195,20 @@ export function readDraftSignatories(json: Prisma.JsonValue): DraftSignatory[] {
 /** Sent agreements still waiting for a signature, for customers in `user`'s scope. 0 without agreement access. */
 export async function agreementsAwaitingSignature(user: ScopeUser): Promise<number> {
   if (!can(user, "agreement", "view")) return 0;
-  return db.agreement.count({ where: { status: "AWAITING_SIGNATURES", dealer: await dealerScopeWhere(user) } });
+  return db.agreement.count({ where: { status: "AWAITING_SIGNATURES", customer: await customerScopeWhere(user) } });
 }
 
 /** Pending customer change requests, for customers in `user`'s scope. */
 export async function agreementChangeRequests(user: ScopeUser): Promise<number> {
   if (!can(user, "agreement", "view")) return 0;
-  return db.agreementChangeRequest.count({ where: { status: "PENDING", agreement: { dealer: await dealerScopeWhere(user) } } });
+  return db.agreementChangeRequest.count({ where: { status: "PENDING", agreement: { customer: await customerScopeWhere(user) } } });
 }
 
 /** Agreements where it is this customer user's turn to sign. */
 export async function agreementsToSign(user: ScopeUser): Promise<number> {
-  if (user.role !== "DEALER" || !can(user, "agreement", "view")) return 0;
+  if (user.role !== "CUSTOMER" || !can(user, "agreement", "view")) return 0;
   const open = await db.agreement.findMany({
-    where: { status: "AWAITING_SIGNATURES", dealerId: user.dealerId ?? "", signatories: { some: { userId: user.id, signedAt: null } } },
+    where: { status: "AWAITING_SIGNATURES", customerId: user.customerId ?? "", signatories: { some: { userId: user.id, signedAt: null } } },
     select: { signatories: { select: { userId: true, party: true, order: true, signedAt: true } } },
   });
   return open.filter((a) => currentTurn(a.signatories)?.userId === user.id).length;
@@ -238,7 +238,7 @@ export function signatureViews(a: AgreementDetail): SignatureView[] {
 /** The HTML to show: frozen text once sent, else the draft with fields filled in (and gaps marked). */
 export async function agreementHtml(a: AgreementDetail): Promise<string> {
   if (a.renderedHtml) return a.renderedHtml;
-  return renderAgreementHtml(a.bodyHtml, await getMergeValues(a.dealerId, a), "preview").html;
+  return renderAgreementHtml(a.bodyHtml, await getMergeValues(a.customerId, a), "preview").html;
 }
 
 /** AGR-0001: one running series (DocumentCounter "AGR"); the upsert's row lock keeps numbers unique until the transaction ends. */

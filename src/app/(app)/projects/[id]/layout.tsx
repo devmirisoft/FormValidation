@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { pageTitle } from "@/src/components/ui/styles";
 import { can } from "@/src/lib/permissions";
-import { Loading } from "@/src/modules/dealers/components/Loading";
+import { Loading } from "@/src/modules/customers/components/Loading";
 import { RequestStatusBadge } from "@/src/modules/request-form/components/RevisionHistory";
 import { STAGE_LABELS, revisionLabel } from "@/src/modules/request-form/options";
 import { loadProject } from "@/src/modules/request-form/queries";
@@ -49,7 +49,7 @@ async function ProjectHeader({ params }: { params: LayoutProps<"/projects/[id]">
           {newer && <span className="text-slate-500"> · {newer}</span>}
         </span>
         <span aria-hidden className="text-slate-300">·</span>
-        <span className="text-slate-700">{project.dealer.name}</span>
+        <span className="text-slate-700">{project.customer.name}</span>
         <span aria-hidden className="text-slate-300">·</span>
         <span>Stage: {STAGE_LABELS[project.stage]}</span>
       </div>

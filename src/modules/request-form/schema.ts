@@ -31,15 +31,15 @@ const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(v
 const fileRef = z.object({ id: z.string().min(1).max(64), name: z.string().max(255), size: z.number().int().nonnegative() });
 export type FileRef = z.infer<typeof fileRef>;
 
-/** The dealer as it was when the revision was submitted. Filled by the server, never by the client. */
-const dealerSnapshot = z.object({
+/** The customer as it was when the revision was submitted. Filled by the server, never by the client. */
+const customerSnapshot = z.object({
   id: z.string(),
   code: z.string(),
   name: z.string(),
   address: z.string(),
   salesRep: z.object({ name: z.string(), level: z.string().nullable() }).nullable(),
 });
-export type DealerSnapshot = z.infer<typeof dealerSnapshot>;
+export type CustomerSnapshot = z.infer<typeof customerSnapshot>;
 
 const range = z.object({ min: num, max: num }).prefault({});
 const timeParts = z.object({ hours: num, minutes: num });
@@ -65,12 +65,12 @@ const signatory = z.object({
   name: text(120),
   designation: text(120),
   email: z.string().trim().toLowerCase().max(254).nullable().default(null).transform((v) => v || null),
-  /** Set when picked from the dealer's contacts. */
+  /** Set when picked from the customer's contacts. */
   contactId: z.string().max(64).nullable().default(null),
 });
 
 export const draftSchema = z.object({
-  dealer: dealerSnapshot.nullable().default(null),
+  customer: customerSnapshot.nullable().default(null),
   studies: z
     .object({
       selected: z.array(z.enum(STUDIES)).default([]),
@@ -129,7 +129,7 @@ const EMAIL = z.email();
 function checkSubmit(d: RequestDraft, ctx: z.RefinementCtx) {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
 
-  if (!d.dealer) issue(["dealer"], "Choose the dealer.");
+  if (!d.customer) issue(["customer"], "Choose the customer.");
 
   const s = d.studies;
   const integrity = s.selected.includes("INTEGRITY");
@@ -243,7 +243,7 @@ function normalize(d: RequestDraft): RequestDraft {
 
 /**
  * Everything a submitted revision must satisfy. Its output is the snapshot stored on RequestRevision.data.
- * Guarantees beyond the types: dealer is set; conditional fields (autoclave, gamma, other cycles,
+ * Guarantees beyond the types: customer is set; conditional fields (autoclave, gamma, other cycles,
  * integrity tests, manufacturing procedure) are non-null exactly when their condition holds.
  */
 export const submitSchema = draftSchema.superRefine(checkSubmit).transform(normalize);
@@ -277,10 +277,6 @@ export const customOptionSchema = z.object({
 
 /** Draft data as stored, or an empty draft if it can't be read (e.g. an older schema version). */
 export function readDraft(data: unknown): RequestDraft {
-  // Version 1 used the key "customer". Read it without rewriting submitted snapshots.
-  const current = data !== null && typeof data === "object" && "customer" in data && !("dealer" in data)
-    ? { ...data, dealer: data.customer }
-    : data;
-  const parsed = draftSchema.safeParse(current);
+  const parsed = draftSchema.safeParse(data);
   return parsed.success ? parsed.data : draftSchema.parse({});
 }

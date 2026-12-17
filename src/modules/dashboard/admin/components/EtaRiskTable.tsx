@@ -22,7 +22,7 @@ export function EtaRiskTable({ rows }: { rows: EtaRiskRow[] }) {
           <thead className="border-b border-slate-200 bg-slate-50 text-left">
             <tr>
               <th scope="col" className={tableHeadCell}>Request no.</th>
-              <th scope="col" className={tableHeadCell}>Dealer</th>
+              <th scope="col" className={tableHeadCell}>Customer</th>
               <th scope="col" className={tableHeadCell}>Stage</th>
               <th scope="col" className={`${tableHeadCell} text-right`}>ETA</th>
               <th scope="col" className={`${tableHeadCell} text-right`}>Days left / over</th>
@@ -36,7 +36,7 @@ export function EtaRiskTable({ rows }: { rows: EtaRiskRow[] }) {
                   <th scope="row" className="px-4 text-left font-normal">
                     <Link href={`/projects/${r.projectId}`} className={`${textLink} tabular-nums`}>{r.requestNo}</Link>
                   </th>
-                  <td className="px-4 text-slate-700">{r.dealer}</td>
+                  <td className="px-4 text-slate-700">{r.customer}</td>
                   <td className="px-4 text-slate-700">{STAGE_LABELS[r.stage]}</td>
                   <td className="px-4 text-right tabular-nums text-slate-700">{formatDate(r.eta)}</td>
                   <td className="px-4 text-right tabular-nums">

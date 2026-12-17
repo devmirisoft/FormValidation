@@ -42,7 +42,7 @@ type Props = {
 };
 
 /** Filters with a control in the bar, in bar order. Anything else that is set shows as a chip. */
-const CONTROLS: DimensionId[] = ["dealer", "assignedStaff", "region", "state", "filterType", "study", "stage"];
+const CONTROLS: DimensionId[] = ["customer", "assignedStaff", "region", "state", "filterType", "study", "stage"];
 
 /** A report page: header, filters, then tiles, chart and table (or the list), all from one query. */
 export function ReportShell({ def, q, result, options, filterLines, user, generatedAt }: Props) {
@@ -53,7 +53,7 @@ export function ReportShell({ def, q, result, options, filterLines, user, genera
   const usable = (id: DimensionId) => dimensionUsableBy(DIMENSIONS[id], user.role) && def.fixed?.[id] === undefined;
 
   const optionsFor: Partial<Record<DimensionId, readonly Value[] | null | undefined>> = {
-    dealer: options.dealers,
+    customer: options.customers,
     assignedStaff: options.staff,
     region: options.regions,
     state: options.states,

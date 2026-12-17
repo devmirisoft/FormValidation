@@ -6,7 +6,7 @@ import { fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { focusRing, iconProps, input, tableHeadCell } from "@/src/components/ui/styles";
 import { MAX_SIGNATORIES } from "../../options";
-import type { DealerOption } from "../../queries";
+import type { CustomerOption } from "../../queries";
 import { fieldId, type SignatoryRow } from "../../schema";
 import type { Errors } from "./fields";
 
@@ -21,7 +21,7 @@ export function Signatories({ value, onChange, errors, contacts }: {
   value: SignatoryRow[];
   onChange: (rows: SignatoryRow[]) => void;
   errors: Errors;
-  contacts: DealerOption["contacts"];
+  contacts: CustomerOption["contacts"];
 }) {
   const update = (i: number, patch: Partial<SignatoryRow>) => onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 

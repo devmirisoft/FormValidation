@@ -6,12 +6,12 @@ import { Letterhead, billingAddress, docAmount } from "./TaxDocument";
 
 const day = (ymd: string) => formatPrintDate(new Date(`${ymd}T00:00:00Z`));
 const cell = "border border-slate-400 px-2 py-1";
-/** Positive = the dealer owes; negative = paid in advance. */
+/** Positive = the customer owes; negative = paid in advance. */
 const balance = (v: LedgerView["opening"]) => `${docAmount(v.abs())} ${v.isNegative() ? "Cr" : "Dr"}`;
 
 /** Statement of account for a period, as printed (and as the PDF). */
 export function StatementDocument({ company, ledger, from, to, today }: { company: CompanySettings | null; ledger: LedgerView; from: string | null; to: string | null; today: string }) {
-  const { dealer } = ledger;
+  const { customer } = ledger;
   return (
     <article data-accounts-doc className="relative mx-auto max-w-[210mm] bg-white p-[14mm] text-[12px] leading-snug text-slate-900 print:max-w-none print:p-0">
       <div className="space-y-4">
@@ -24,9 +24,9 @@ export function StatementDocument({ company, ledger, from, to, today }: { compan
           ]}
         />
         <section className="border border-slate-400 p-2">
-          <p className="font-medium">{dealer.name} <span className="font-normal text-slate-600">({dealer.dealerCode})</span></p>
-          <p className="text-slate-700">{billingAddress(dealer)}</p>
-          {dealer.gstin && <p className="tabular-nums">GSTIN {dealer.gstin}</p>}
+          <p className="font-medium">{customer.name} <span className="font-normal text-slate-600">({customer.customerCode})</span></p>
+          <p className="text-slate-700">{billingAddress(customer)}</p>
+          {customer.gstin && <p className="tabular-nums">GSTIN {customer.gstin}</p>}
         </section>
         <table className="w-full border-collapse">
           <thead>

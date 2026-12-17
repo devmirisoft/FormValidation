@@ -9,12 +9,12 @@ import { requestContext } from "@/src/lib/audit";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
-import { dealerScopeWhere } from "@/src/lib/scope";
+import { customerScopeWhere } from "@/src/lib/scope";
 import { newStorageKey, sniffMime, storage, type AllowedMime } from "@/src/lib/storage";
 
 import { nextProjectNumber } from "./numbering";
 import { MAX_UPLOAD_BYTES, MEMBRANE_TYPES, SCHEMA_VERSION, UPLOAD_KINDS, revisionLabel, type UploadKind } from "./options";
-import { canApproveRevision, dealerSelect, getProject, listMembraneOptions, projectScopeWhere, toSnapshot, type SessionUser } from "./queries";
+import { canApproveRevision, customerSelect, getProject, listMembraneOptions, projectScopeWhere, toSnapshot, type SessionUser } from "./queries";
 import {
   customOptionSchema,
   draftSchema,
@@ -106,7 +106,7 @@ async function editableDraft(user: SessionUser, projectId: string) {
     select: {
       id: true,
       number: true,
-      dealerId: true,
+      customerId: true,
       stage: true,
       requestForm: {
         select: {
@@ -124,22 +124,22 @@ async function editableDraft(user: SessionUser, projectId: string) {
   if (p.stage === "LOCKED") return "This project is locked and can’t be changed.";
   if (form.status === "CANCELLED") return "This request is cancelled and can't be changed.";
   if (rev.submittedAt) return "This revision was submitted and can't be changed. Start a revision instead.";
-  return { project: { id: p.id, number: p.number, dealerId: p.dealerId, form }, rev };
+  return { project: { id: p.id, number: p.number, customerId: p.customerId, form }, rev };
 }
 type DraftTarget = Exclude<Awaited<ReturnType<typeof editableDraft>>, string>["project"];
 
 /**
- * The dealer the draft belongs to. Only R0 (nothing submitted yet) can move to another dealer,
+ * The customer the draft belongs to. Only R0 (nothing submitted yet) can move to another customer,
  * and only to an active one in the user's own scope.
  */
-async function resolveDealerId(user: SessionUser, project: DraftTarget, requested: string | undefined): Promise<string> {
-  if (!requested || requested === project.dealerId) return project.dealerId;
-  if (user.role === "DEALER" || project.form.currentRevisionId) throw new ActionError("The dealer can't be changed on this request.");
-  const c = await db.dealer.findFirst({
-    where: { AND: [await dealerScopeWhere(user), { id: requested, status: "ACTIVE" }] },
+async function resolveCustomerId(user: SessionUser, project: DraftTarget, requested: string | undefined): Promise<string> {
+  if (!requested || requested === project.customerId) return project.customerId;
+  if (user.role === "CUSTOMER" || project.form.currentRevisionId) throw new ActionError("The customer can't be changed on this request.");
+  const c = await db.customer.findFirst({
+    where: { AND: [await customerScopeWhere(user), { id: requested, status: "ACTIVE" }] },
     select: { id: true },
   });
-  if (!c) throw new ActionError("Choose an active dealer from your list.");
+  if (!c) throw new ActionError("Choose an active customer from your list.");
   return c.id;
 }
 
@@ -182,7 +182,7 @@ const persistedDraft = z.object({
 });
 const draftInput = z.object({
   target: z.union([persistedDraft, z.object({ newId: z.uuid() })]),
-  dealerId: z.string().max(64),
+  customerId: z.string().max(64),
   data: z.unknown(),
   autosave: z.boolean().default(false),
 });
@@ -191,7 +191,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
   const { user, ctx } = await session();
   const input = draftInput.safeParse(raw);
   if (!input.success) return fail("The form couldn't be read. Reload the page and try again.");
-  const { target, dealerId, data: formData, autosave } = input.data;
+  const { target, customerId, data: formData, autosave } = input.data;
   const draft = draftSchema.safeParse(formData);
   if (!draft.success) return fromZod(draft.error);
 
@@ -199,18 +199,18 @@ async function persistRequest(raw: unknown, submit: boolean) {
   if (!can(user, "requestForm", creating ? "create" : "edit")) return fail(NO_PERMISSION);
   const found = creating ? null : await editableDraft(user, target.projectId);
   if (typeof found === "string") return fail(found);
-  const scopedDealers = await dealerScopeWhere(user);
+  const scopedCustomers = await customerScopeWhere(user);
 
   return attempt(async () => {
     const chosen = found
-      ? await resolveDealerId(user, found.project, dealerId)
-      : user.role === "DEALER" ? user.dealerId : dealerId;
+      ? await resolveCustomerId(user, found.project, customerId)
+      : user.role === "CUSTOMER" ? user.customerId : customerId;
 
-    const dealer = chosen && await db.dealer.findFirst({
-      where: { AND: [scopedDealers, { id: chosen, ...(found?.project.dealerId === chosen ? {} : { status: "ACTIVE" }) }] },
-      select: dealerSelect,
+    const customer = chosen && await db.customer.findFirst({
+      where: { AND: [scopedCustomers, { id: chosen, ...(found?.project.customerId === chosen ? {} : { status: "ACTIVE" }) }] },
+      select: customerSelect,
     });
-    if (!dealer) return { ok: false as const, fieldErrors: { dealer: "Choose an active dealer from your list." } };
+    if (!customer) return { ok: false as const, fieldErrors: { customer: "Choose an active customer from your list." } };
 
     if (submit && draft.data.filter.membraneType && !(await listMembraneOptions()).includes(draft.data.filter.membraneType)) {
       return { ok: false as const, fieldErrors: { "filter.membraneType": "Choose a membrane type from the list." } };
@@ -221,20 +221,20 @@ async function persistRequest(raw: unknown, submit: boolean) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${target.newId}, 0))`;
         const existing = await tx.project.findUnique({
           where: { id: target.newId },
-          select: { id: true, number: true, createdById: true, dealerId: true, requestForm: {
+          select: { id: true, number: true, createdById: true, customerId: true, requestForm: {
             select: { status: true, revisions: { take: 1, orderBy: { revisionNo: "desc" }, select: { updatedAt: true, submittedAt: true } } },
           } },
         });
         if (existing) {
           const rev = existing.requestForm?.revisions[0];
           if (existing.requestForm?.status === "CANCELLED") throw new ActionError("This request has been cancelled.");
-          if (existing.createdById !== user.id || existing.dealerId !== dealer.id || !rev) notFound();
+          if (existing.createdById !== user.id || existing.customerId !== customer.id || !rev) notFound();
           if (submit && !rev.submittedAt) throw new ActionError("The draft was already created. Reopen it before submitting.");
           return { ok: true as const, id: existing.id, number: existing.number, savedAt: rev.updatedAt.toISOString(), links: [] as PendingLink[] };
         }
       } else if (found) {
         const current = await lockRequest(tx, found.project.form.id);
-        if (!current || current.status === "CANCELLED" || current.stage === "LOCKED" || current.dealerId !== found.project.dealerId) {
+        if (!current || current.status === "CANCELLED" || current.stage === "LOCKED" || current.customerId !== found.project.customerId) {
           throw new ActionError("This request changed. Reload the page before editing it.");
         }
         if (found.rev.id !== target.revisionId || found.rev.updatedAt.getTime() !== Date.parse(target.savedAt)) {
@@ -245,7 +245,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
       const { stagedIds, data: withFiles } = await attachFiles(tx, found?.project.form.id ?? null, user, draft.data);
       const contacts = withFiles.signatories.flatMap((s) => s.contactId ? [s.contactId] : []);
       if (contacts.length) {
-        const rows = await tx.dealerContact.findMany({ where: { id: { in: contacts }, dealerId: dealer.id }, select: { id: true, email: true } });
+        const rows = await tx.customerContact.findMany({ where: { id: { in: contacts }, customerId: customer.id }, select: { id: true, email: true } });
         const emails = new Map(rows.map((r) => [r.id, r.email.toLowerCase()]));
         // A manually edited or stale contact remains a valid manually entered signatory.
         withFiles.signatories = withFiles.signatories.map((s) =>
@@ -253,7 +253,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
         );
       }
 
-      let data = { ...withFiles, dealer: submit ? toSnapshot(dealer) : null };
+      let data = { ...withFiles, customer: submit ? toSnapshot(customer) : null };
       if (submit) {
         const parsed = submitSchema.safeParse(data);
         if (!parsed.success) return fromZod(parsed.error);
@@ -264,7 +264,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
         data: {
           id: creating ? target.newId : undefined,
           number: await nextProjectNumber(tx),
-          dealerId: dealer.id,
+          customerId: customer.id,
           createdById: user.id,
           ...denorm(data),
           requestForm: { create: {} },
@@ -275,7 +275,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
         return { ...p, form: requestForm };
       }));
       if (!project) throw new Error("Request project missing after create");
-      if (creating) await audit(tx, ctx, "REQUEST_CREATED", project.id, { number: project.number, dealerId: dealer.id });
+      if (creating) await audit(tx, ctx, "REQUEST_CREATED", project.id, { number: project.number, customerId: customer.id });
       if (stagedIds.length) {
         const claimed = await tx.uploadedFile.updateMany({
           where: { id: { in: stagedIds }, requestFormId: null, uploadedById: user.id },
@@ -299,11 +299,11 @@ async function persistRequest(raw: unknown, submit: boolean) {
       if (!saved) throw new ActionError("A newer draft is available. Reload the page before saving.");
 
       const result = { ok: true as const, id: project.id, number: project.number, savedAt: saved.updatedAt.toISOString(), links: [] as PendingLink[] };
-      const needsApproval = revisionNo > 0 && (user.role === "DEALER" || found?.rev.createdBy.role === "DEALER");
+      const needsApproval = revisionNo > 0 && (user.role === "CUSTOMER" || found?.rev.createdBy.role === "CUSTOMER");
       if (!submit) {
         if (found) await tx.project.update({
           where: { id: project.id },
-          data: project.form.currentRevisionId ? { updatedAt: now } : { ...denorm(data), dealerId: dealer.id },
+          data: project.form.currentRevisionId ? { updatedAt: now } : { ...denorm(data), customerId: customer.id },
         });
         await audit(tx, ctx, "REQUEST_DRAFT_SAVED", project.id, { revisionNo, autosave });
       } else if (needsApproval) {
@@ -311,7 +311,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
           data: {
             entity: "RequestRevision",
             entityId: saved.id,
-            dealerId: dealer.id,
+            customerId: customer.id,
             requestedById: user.id,
             changes: { revision: { from: project.form.currentRevisionId, to: saved.id } },
           },
@@ -320,9 +320,9 @@ async function persistRequest(raw: unknown, submit: boolean) {
         await tx.project.update({ where: { id: project.id }, data: { updatedAt: now } });
         await tx.notification.create({
           data: {
-            userId: dealer.assignedStaffId,
+            userId: customer.assignedStaffId,
             title: `Revision ${revisionLabel(revisionNo)} of ${project.number} needs your approval`,
-            body: `${dealer.name}: ${found?.rev.reason ?? ""}`.slice(0, 500),
+            body: `${customer.name}: ${found?.rev.reason ?? ""}`.slice(0, 500),
             href: `/projects/${project.id}/request?rev=${revisionNo}`,
           },
         });
@@ -333,7 +333,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
           where: { id: project.form.id },
           data: { status: "AWAITING_SIGNATURES", currentRevisionId: saved.id, submittedAt: now, signedAt: null },
         });
-        if (found) await tx.project.update({ where: { id: project.id }, data: { ...denorm(data), dealerId: dealer.id } });
+        if (found) await tx.project.update({ where: { id: project.id }, data: { ...denorm(data), customerId: customer.id } });
         await audit(tx, ctx, "REQUEST_SUBMITTED", project.id, { revisionNo, signatories: data.signatories.length });
       }
       return result;
@@ -400,12 +400,12 @@ export async function startRevision(raw: unknown): Promise<ActionResult> {
   redirect(`/fillForm/${project.id}`);
 }
 
-/** The dealer revision waiting for `user`'s decision, or why there isn't one. */
+/** The customer revision waiting for `user`'s decision, or why there isn't one. */
 async function pendingRevision(user: SessionUser, projectId: string, revisionId: string) {
   const project = await getProject(user, projectId);
   if (!project) return NOT_FOUND;
   if (project.form.status !== "REVISION_PENDING_APPROVAL") return "No revision is waiting for approval.";
-  if (!(await canApproveRevision(user, project.dealer.id))) return "Only the assigned staff member, their managers or an admin can review this revision.";
+  if (!(await canApproveRevision(user, project.customer.id))) return "Only the assigned staff member, their managers or an admin can review this revision.";
   const rev = project.latest;
   if (rev.id !== revisionId || !rev.submittedAt || rev.approvedAt || rev.rejectedAt) return "This revision is no longer waiting for approval.";
   return { project, rev };
@@ -524,7 +524,7 @@ export async function cancelRequest(raw: unknown): Promise<ActionResult> {
   const result = await attempt(async () => {
     await inTx(async (tx) => {
       const current = await lockRequest(tx, project.form.id);
-      if (!current || current.status === "CANCELLED" || current.stage === "LOCKED" || current.dealerId !== project.dealerId) {
+      if (!current || current.status === "CANCELLED" || current.stage === "LOCKED" || current.customerId !== project.customerId) {
         throw new ActionError("This request can no longer be cancelled.");
       }
       await tx.requestForm.update({ where: { id: project.form.id }, data: { status: "CANCELLED" } });
@@ -551,7 +551,7 @@ export async function resendSignatureLink(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await session();
   const id = z.string().min(1).max(64).safeParse((raw as { signatoryId?: unknown } | null)?.signatoryId);
   if (!id.success) return fail(NOT_FOUND);
-  if (user.role === "DEALER" || !can(user, "requestForm", "edit")) return fail("Only Omsons staff can resend signing links.");
+  if (user.role === "CUSTOMER" || !can(user, "requestForm", "edit")) return fail("Only Omsons staff can resend signing links.");
   const s = await db.signatory.findUnique({
     where: { id: id.data },
     include: { requestRevision: { select: { revisionNo: true, requestForm: { select: { projectId: true } } } } },
@@ -610,13 +610,13 @@ export async function uploadRequestFile(formData: FormData): Promise<{ ok: true;
   const found = projectId ? await editableDraft(user, projectId) : null;
   if (typeof found === "string") return fail(found);
   if (!found) {
-    const requested = user.role === "DEALER" ? user.dealerId : formData.get("dealerId");
-    const dealerId = projectIdSchema.safeParse(requested);
-    const dealer = dealerId.success && await db.dealer.findFirst({
-      where: { AND: [await dealerScopeWhere(user), { id: dealerId.data, status: "ACTIVE" }] },
+    const requested = user.role === "CUSTOMER" ? user.customerId : formData.get("customerId");
+    const customerId = projectIdSchema.safeParse(requested);
+    const customer = customerId.success && await db.customer.findFirst({
+      where: { AND: [await customerScopeWhere(user), { id: customerId.data, status: "ACTIVE" }] },
       select: { id: true },
     });
-    if (!dealer) return fail("Choose an active dealer before attaching a file.");
+    if (!customer) return fail("Choose an active customer before attaching a file.");
   }
 
   const file = formData.get("file");
@@ -637,7 +637,7 @@ export async function uploadRequestFile(formData: FormData): Promise<{ ok: true;
     if (found) {
       const current = await lockRequest(tx, found.project.form.id);
       if (!current || current.stage === "LOCKED" || current.status === "CANCELLED" ||
-          current.dealerId !== found.project.dealerId ||
+          current.customerId !== found.project.customerId ||
           await tx.requestRevision.count({ where: { id: found.rev.id, submittedAt: { not: null } } })) {
         throw new ActionError("This draft is no longer editable.");
       }

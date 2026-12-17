@@ -33,7 +33,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/accounts/doc
     if (!ledger) return notFound();
     const qs = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) });
     path = `/accounts/ledger/${id}/statement${qs.size ? `?${qs}` : ""}`;
-    filename = `statement-${fileSafe(ledger.dealer.dealerCode)}${from ? `-${from}` : ""}${to ? `-to-${to}` : ""}.pdf`;
+    filename = `statement-${fileSafe(ledger.customer.customerCode)}${from ? `-${from}` : ""}${to ? `-to-${to}` : ""}.pdf`;
   } else {
     return notFound();
   }

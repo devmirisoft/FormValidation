@@ -8,7 +8,7 @@ import {
   accountsSession,
   attempt,
   audit,
-  dealerUserIds,
+  customerUserIds,
   fail,
   fromZod,
   inTx,
@@ -38,7 +38,7 @@ export async function issueProforma(raw: unknown): Promise<ActionResult> {
     inTx(async (tx) => {
       await lockProject(tx, project.id);
       const pi = await issueProformaInTx(tx, ctx, q.id);
-      emails = await notify(tx, await dealerUserIds(tx, project.dealer.id), {
+      emails = await notify(tx, await customerUserIds(tx, project.customer.id), {
         title: `Proforma invoice ${pi.number} for ${project.number}`,
         href: `/projects/${project.id}/accounts/proforma/${pi.id}`,
       });
@@ -73,7 +73,7 @@ export async function cancelProforma(raw: unknown): Promise<ActionResult> {
       await audit(tx, ctx, "PROFORMA_CANCELLED", "ProformaInvoice", pi.id, {
         projectId: project.id, before: { status: "ISSUED" }, after: { status: "CANCELLED" }, reason: input.data.reason,
       });
-      emails = await notify(tx, await dealerUserIds(tx, project.dealer.id), {
+      emails = await notify(tx, await customerUserIds(tx, project.customer.id), {
         title: `Proforma invoice ${pi.number} was cancelled`,
         body: input.data.reason,
         href: `/projects/${project.id}/accounts`,

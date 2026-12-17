@@ -100,7 +100,7 @@ export function TaxDocument({
   meta,
   watermark,
   company,
-  dealer,
+  customer,
   placeOfSupply,
   reference,
   lines,
@@ -111,7 +111,7 @@ export function TaxDocument({
   meta: [string, ReactNode][];
   watermark?: string | null;
   company: CompanySettings | null;
-  dealer: Billing;
+  customer: Billing;
   placeOfSupply: string;
   reference: [string, ReactNode][];
   lines: Line[];
@@ -135,9 +135,9 @@ export function TaxDocument({
         <div className="grid grid-cols-2 gap-4">
           <section className="border border-slate-400 p-2">
             <h2 className="mb-1 font-semibold">Bill to</h2>
-            <p className="font-medium">{dealer.name}</p>
-            <p className="text-slate-700">{billingAddress(dealer)}</p>
-            {dealer.gstin && <p className="tabular-nums">GSTIN {dealer.gstin}</p>}
+            <p className="font-medium">{customer.name}</p>
+            <p className="text-slate-700">{billingAddress(customer)}</p>
+            {customer.gstin && <p className="tabular-nums">GSTIN {customer.gstin}</p>}
             <p>Place of supply: {placeOfSupply}</p>
           </section>
           <section className="border border-slate-400 p-2">

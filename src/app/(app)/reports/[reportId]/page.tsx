@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { ReportShell } from "@/src/modules/reports/components/ReportShell";
 import { reportFor } from "@/src/modules/reports/definitions";
 import {
@@ -27,7 +27,7 @@ async function ReportPage({ params, searchParams }: Pick<PageProps<"/reports/[re
   const { reportId } = await params;
   const user = await getCurrentUser();
   if (!user) redirect(`/login?callbackUrl=/reports/${encodeURIComponent(reportId)}`);
-  // Unknown, or not for this role (e.g. Value-wise for QC Head, Dealer-wise for a dealer). The proxy answers 404 first.
+  // Unknown, or not for this role (e.g. Value-wise for QC Head, Customer-wise for a customer). The proxy answers 404 first.
   const def = can(user, "reports", "view") ? reportFor(reportId, user.role) : null;
   if (!def) notFound();
 

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { RegionsForm } from "@/src/modules/staff/components/RegionsForm";
 import { getRegionMap } from "@/src/modules/staff/queries";
 
@@ -26,7 +26,7 @@ async function Regions() {
         <h1 className={pageTitle}>Regions</h1>
         <p className={`mt-1 max-w-3xl ${pageSubtitle}`}>
           Choose the states in each region. A state can be in only one. An RSM covers their whole region, ASMs choose
-          states within it, and reports group dealers by it.
+          states within it, and reports group customers by it.
         </p>
       </div>
       <RegionsForm initial={initial} />

@@ -8,7 +8,7 @@ test("QC Head access matches CLAUDE.md QC Head rules", () => {
   const qc = (m: keyof typeof PERMISSIONS) => PERMISSIONS[m].QC_HEAD;
   for (const m of ["dashboard", "protocol", "drugReceipt", "validationProcess", "finalClosure", "reports"] as const)
     assert.deepEqual(qc(m), ["view", "create", "edit"], m);
-  assert.deepEqual(qc("dealerMaster"), ["view"]);
+  assert.deepEqual(qc("customerMaster"), ["view"]);
   assert.deepEqual(qc("requestForm"), ["view"]);
   for (const m of ["staffMaster", "agreement", "accounts"] as const) assert.deepEqual(qc(m), [], m);
   // Only the QC Head writes drug receipts and validation steps.
@@ -33,7 +33,7 @@ test("hierarchy order: NSM > RSM > ASM > SM", () => {
   assert.equal(directReportLevelFor("SM"), null);
 });
 
-test("user schema enforces staff level, reporting line and dealer link", async () => {
+test("user schema enforces staff level, reporting line and customer link", async () => {
   const people: Record<string, { role: "STAFF" | "ADMIN"; staffLevel: StaffLevel | null }> = {
     nsm: { role: "STAFF", staffLevel: "NSM" },
     rsm: { role: "STAFF", staffLevel: "RSM" },
@@ -60,8 +60,8 @@ test("user schema enforces staff level, reporting line and dealer link", async (
   const admin = await ok({ role: "ADMIN" });
   assert.equal(admin.username, "asha.rao"); // trimmed + lowercased
   assert.equal(admin.email, "asha@example.com");
-  await ok({ role: "QC_HEAD", staffLevel: "", reportsToId: "", dealerId: "" }); // empty form selects
-  await ok({ role: "DEALER", dealerId: "cust_1" });
+  await ok({ role: "QC_HEAD", staffLevel: "", reportsToId: "", customerId: "" }); // empty form selects
+  await ok({ role: "CUSTOMER", customerId: "cust_1" });
   await ok({ role: "STAFF", staffLevel: "NSM" });
   await ok({ role: "STAFF", staffLevel: "NSM", reportsToId: "admin" }); // Admin → NSM
   await ok({ role: "QC_HEAD", reportsToId: "admin" }); // Admin → QC Head
@@ -87,14 +87,14 @@ test("user schema enforces staff level, reporting line and dealer link", async (
   await bad({ role: "STAFF", staffLevel: "SM", reportsToId: "ghost" }, "reportsToId", /SM reports to an ASM/);
   await bad({ id: "rsm", role: "STAFF", staffLevel: "RSM", reportsToId: "rsm" }, "reportsToId", /report to themselves/);
   await bad({ role: "QC_HEAD", staffLevel: "SM" }, "staffLevel", /Only staff users have a staff level/);
-  await bad({ role: "ADMIN", reportsToId: "admin" }, "reportsToId", /Admins and dealer users don.t report/);
-  await bad({ role: "DEALER" }, "dealerId", /Choose the dealer company/);
-  await bad({ role: "STAFF", staffLevel: "SM", dealerId: "cust_1" }, "dealerId", /Only dealer users/);
+  await bad({ role: "ADMIN", reportsToId: "admin" }, "reportsToId", /Admins and customer users don.t report/);
+  await bad({ role: "CUSTOMER" }, "customerId", /Choose the customer company/);
+  await bad({ role: "STAFF", staffLevel: "SM", customerId: "cust_1" }, "customerId", /Only customer users/);
   await bad({ role: "ADMIN", username: "a b" }, "username", /Use 3–32/);
 
   // Portal users: username = their own contact email (any length up to 254).
-  const longEmail = `${"q".repeat(40)}@pharma-dealer.example.in`;
-  const portal = await ok({ role: "DEALER", dealerId: "cust_1", username: ` ${longEmail.toUpperCase()} `, email: longEmail });
+  const longEmail = `${"q".repeat(40)}@pharma-customer.example.in`;
+  const portal = await ok({ role: "CUSTOMER", customerId: "cust_1", username: ` ${longEmail.toUpperCase()} `, email: longEmail });
   assert.equal(portal.username, longEmail);
-  await bad({ role: "DEALER", dealerId: "cust_1", username: "other@example.com" }, "username", /must match this user's email/);
+  await bad({ role: "CUSTOMER", customerId: "cust_1", username: "other@example.com" }, "username", /must match this user's email/);
 });

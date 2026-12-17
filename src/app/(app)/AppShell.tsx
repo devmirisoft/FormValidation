@@ -32,7 +32,7 @@ const NAV: { module: AppModule; href: string; label: string; icon: LucideIcon }[
   { module: "dashboard", href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { module: "projects", href: "/fillForm", label: "Fill form", icon: ClipboardPen },
   { module: "projects", href: "/projects", label: "Validation requests", icon: ClipboardList },
-  { module: "dealers", href: "/dealers", label: "Dealers", icon: Building2 },
+  { module: "customers", href: "/customers", label: "Customers", icon: Building2 },
   { module: "staff", href: "/staff", label: "Staff", icon: Users },
   { module: "accounts", href: "/accounts", label: "Accounts", icon: Wallet },
   { module: "approvals", href: "/approvals", label: "Approvals", icon: ClipboardCheck },

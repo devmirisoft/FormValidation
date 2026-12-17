@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { card, focusRing, iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { SECTIONS, sectionsFor } from "@/src/modules/reports/definitions";
 
 export default function Page() {
@@ -25,10 +25,10 @@ async function ReportsHub() {
       <div className="mb-8">
         <h1 className={pageTitle}>Reports</h1>
         <p className={`mt-1 ${pageSubtitle}`}>
-          {user.role === "DEALER"
+          {user.role === "CUSTOMER"
             ? "Reports on your company's validation requests."
             : user.role === "STAFF" && user.staffLevel !== "NSM"
-              ? "Reports on dealers assigned to you and your team."
+              ? "Reports on customers assigned to you and your team."
               : "Reports on all filter validation requests."}
         </p>
       </div>

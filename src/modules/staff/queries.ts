@@ -33,10 +33,10 @@ export async function getLinkedRsmIds(userId: string): Promise<string[]> {
 
 // ---- Add / edit (/staff/new, /staff/[id]/edit) ----
 
-/** One internal user for the edit form; null for dealer logins and unknown ids. */
+/** One internal user for the edit form; null for customer logins and unknown ids. */
 export function getStaffMember(id: string) {
   return db.user.findFirst({
-    where: { id, role: { not: "DEALER" } },
+    where: { id, role: { not: "CUSTOMER" } },
     select: {
       id: true,
       name: true,
@@ -156,7 +156,7 @@ export async function getRegionMap(): Promise<Record<string, SalesRegion | "">> 
 
 export const PAGE_SIZE = 25;
 
-/** Role column: the staff level for STAFF, otherwise the role. Dealers aren't staff and never listed. */
+/** Role column: the staff level for STAFF, otherwise the role. Customers aren't staff and never listed. */
 export const ROLE_FILTERS = ["NSM", "RSM", "ASM", "SM", "WAREHOUSE", "ADMIN", "QC_HEAD"] as const;
 export const GENDERS = ["MALE", "FEMALE", "OTHER"] as const;
 export const USER_STATUSES = ["INVITED", "ACTIVE", "DEACTIVATED"] as const;
@@ -220,7 +220,7 @@ export async function listStaff(user: ScopeUser, f: StaffFilters) {
   const ids = await getVisibleStaffIds(user);
   const where: Prisma.UserWhereInput = {
     AND: [
-      { role: { not: "DEALER" } },
+      { role: { not: "CUSTOMER" } },
       ids ? { id: { in: ids } } : {},
       f.name ? { name: contains(f.name) } : {},
       f.email ? { email: contains(f.email) } : {},

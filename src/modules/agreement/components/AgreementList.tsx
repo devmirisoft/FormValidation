@@ -33,8 +33,8 @@ export function parseAgreementFilters(sp: Record<string, string | string[] | und
 }
 
 /** The customer's Agreements tab. Call only after getAgreementCustomer() succeeded. */
-export async function AgreementList({ user, dealerId, filters }: { user: ScopeUser; dealerId: string; filters: AgreementListFilters }) {
-  const rows = await listAgreements(user, dealerId, filters);
+export async function AgreementList({ user, customerId, filters }: { user: ScopeUser; customerId: string; filters: AgreementListFilters }) {
+  const rows = await listAgreements(user, customerId, filters);
   const admin = isAgreementAdmin(user);
   const filtered = Object.values(filters).some(Boolean);
   const defs = {
@@ -45,12 +45,12 @@ export async function AgreementList({ user, dealerId, filters }: { user: ScopeUs
       name: "status",
       label: "Status",
       // Customers never see drafts, so don't offer the filter.
-      options: AGREEMENT_STATUSES.filter((s) => user.role !== "DEALER" || s !== "DRAFT").map((s) => ({ value: s, label: STATUS_LABELS[s] })),
+      options: AGREEMENT_STATUSES.filter((s) => user.role !== "CUSTOMER" || s !== "DRAFT").map((s) => ({ value: s, label: STATUS_LABELS[s] })),
     },
   } satisfies Record<string, FilterDef>;
-  const base = `/dealers/${dealerId}/agreements`;
+  const base = `/customers/${customerId}/agreements`;
   return (
-    <FiltersProvider basePath={`/dealers/${dealerId}`} values={{ ...filters }} keep={{ tab: "agreements" }}>
+    <FiltersProvider basePath={`/customers/${customerId}`} values={{ ...filters }} keep={{ tab: "agreements" }}>
       <DataTable
         caption="Agreements"
         toolbar={
@@ -71,7 +71,7 @@ export async function AgreementList({ user, dealerId, filters }: { user: ScopeUs
             <EmptyState
               icon={FileSignature}
               title="No agreements yet"
-              description={admin ? "Create an NDA or service agreement for this customer." : user.role === "DEALER" ? "Agreements Omsons sends you will show up here." : "Agreements for this customer will show up here."}
+              description={admin ? "Create an NDA or service agreement for this customer." : user.role === "CUSTOMER" ? "Agreements Omsons sends you will show up here." : "Agreements for this customer will show up here."}
               action={
                 admin ? (
                   <Link href={`${base}/new`} className={buttonClass("secondary")}>

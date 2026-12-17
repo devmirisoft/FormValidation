@@ -11,13 +11,13 @@ import { focusRing, iconProps, input, label, textLink } from "@/src/components/u
 import type { Gender, MaritalStatus, Qualification, StaffLevel, Warehouse } from "@/src/generated/prisma/enums";
 import { ALL_STAFF_LEVELS, ROLE_LABELS, STAFF_LEVEL_LABELS } from "@/src/lib/permissions";
 import { CITIES_BY_STATE, REGION_LABELS, SALES_REGIONS, STATE_NAMES, cityKey, stateOfCity, type SalesRegion } from "@/src/lib/territory";
-import { Section } from "@/src/modules/dealers/components/DealerForm";
-import { Segmented } from "@/src/modules/dealers/components/Segmented";
+import { Section } from "@/src/modules/customers/components/CustomerForm";
+import { Segmented } from "@/src/modules/customers/components/Segmented";
 import { saveStaff, type StaffActionResult } from "../actions";
 import type { StaffFormContext } from "../queries";
 import { adultCutoff } from "../schema";
 
-/** Internal roles only: dealer logins are given from the dealer's contacts. Admin only when editing one: this form never makes an admin. */
+/** Internal roles only: customer logins are given from the customer's contacts. Admin only when editing one: this form never makes an admin. */
 const ROLES = ["ADMIN", "STAFF", "QC_HEAD"] as const;
 type Option<T extends string> = { value: T; label: string };
 const GENDERS: Option<Gender>[] = [
@@ -240,7 +240,7 @@ export function StaffForm({
         </div>
       </Section>
 
-      <Section title="Role" description="Decides what they can open and which dealers they see.">
+      <Section title="Role" description="Decides what they can open and which customers they see.">
         <div>
           <Segmented
             name="role"
@@ -260,7 +260,7 @@ export function StaffForm({
               options={ALL_STAFF_LEVELS.map((l) => ({ value: l, label: STAFF_LEVEL_LABELS[l] }))}
               onChange={(staffLevel) => set({ staffLevel })}
             />
-            {level === "NSM" && <p className="mt-1.5 text-xs text-slate-500">The NSM sees every dealer and has no region. There can be only one.</p>}
+            {level === "NSM" && <p className="mt-1.5 text-xs text-slate-500">The NSM sees every customer and has no region. There can be only one.</p>}
             {radioError("staffLevel")}
           </div>
         )}
@@ -399,7 +399,7 @@ export function StaffForm({
       )}
 
       {level === "WAREHOUSE" && (
-        <Section title="Warehouse" description="Warehouse staff report to no one. They see the dealers of the RSMs you link, in any region.">
+        <Section title="Warehouse" description="Warehouse staff report to no one. They see the customers of the RSMs you link, in any region.">
           {select("warehouse", "Warehouse", WAREHOUSES, { required: true })}
           {rsmOptions.length > 0 ? (
             <CheckboxGrid

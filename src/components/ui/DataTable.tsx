@@ -39,7 +39,7 @@ type Props<T> = {
   empty: ReactNode;
   /** Above the table: global search, "Clear filters", the small-screen "Filters" button. */
   toolbar?: ReactNode;
-  /** For the count bottom right: ["dealer", "dealers"] → "3 dealers" / "1–25 of 132 dealers". */
+  /** For the count bottom right: ["customer", "customers"] → "3 customers" / "1–25 of 132 customers". */
   noun: Noun;
   pagination?: Pagination;
 };

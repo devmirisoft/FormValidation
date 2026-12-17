@@ -84,7 +84,7 @@ export function RegionsForm({ initial }: { initial: RegionMap }) {
         <div className="flex flex-wrap items-center justify-end gap-2">
           {unmapped > 0 && (
             <p className={`mr-auto tabular-nums ${caption}`}>
-              {unmapped} {unmapped === 1 ? "state isn't" : "states aren't"} in a region. Their dealers show as Unmapped in reports.
+              {unmapped} {unmapped === 1 ? "state isn't" : "states aren't"} in a region. Their customers show as Unmapped in reports.
             </p>
           )}
           <Link href="/staff" className={buttonClass("secondary")}>Back to staff</Link>

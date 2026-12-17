@@ -1,5 +1,5 @@
 // What a report can group by (and filter on). Server-only: builds SQL fragments.
-// Every report query uses these aliases: p = "Project", d = "Dealer", rf = "RequestForm", s = the dealer's
+// Every report query uses these aliases: p = "Project", d = "Customer", rf = "RequestForm", s = the customer's
 // assigned staff ("User"). See engine.ts.
 import { Prisma, type Role } from "@/src/generated/prisma/client";
 import {
@@ -23,11 +23,11 @@ export type SqlContext = {
 
 export type Value = { key: string; label: string };
 
-const ALL: readonly Role[] = ["ADMIN", "STAFF", "DEALER", "QC_HEAD"];
-/** Dealer-wide breakdowns: a dealer only ever sees its own data, so these are meaningless (and hidden) for DEALER. */
+const ALL: readonly Role[] = ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"];
+/** Customer-wide breakdowns: a customer only ever sees its own data, so these are meaningless (and hidden) for CUSTOMER. */
 const INTERNAL: readonly Role[] = ["ADMIN", "STAFF", "QC_HEAD"];
 /** Money-derived: never for QC_HEAD (types.ts canSeeMoney). */
-const MONEY: readonly Role[] = ["ADMIN", "STAFF", "DEALER"];
+const MONEY: readonly Role[] = ["ADMIN", "STAFF", "CUSTOMER"];
 
 type Common = {
   id: DimensionId;
@@ -56,7 +56,7 @@ export type Dimension = Common &
         group: (ctx: SqlContext) => Prisma.Sql;
         /** Aggregate giving each group's URL value when it isn't the group itself (e.g. a readable drug name). */
         keySql?: Prisma.Sql;
-        /** Aggregate giving each group's display label (e.g. the dealer name for a dealer id). */
+        /** Aggregate giving each group's display label (e.g. the customer name for a customer id). */
         labelSql?: Prisma.Sql;
         /** WHERE fragment for ?param=value, NONE included. Default: group = value (NONE: group IS NULL). */
         filter?: (value: string) => Prisma.Sql;
@@ -85,7 +85,7 @@ export const local = (col: Prisma.Sql) => Prisma.sql`(${col} AT TIME ZONE 'UTC' 
 /** Not closed and not cancelled. */
 export const OPEN = Prisma.sql`p.stage NOT IN ('CLOSURE_SIGNED', 'LOCKED', 'CANCELLED')`;
 
-/** A dealer's region from the admin-set state map (/staff/regions). Same rule as regionOf in lib/territory.ts. */
+/** A customer's region from the admin-set state map (/staff/regions). Same rule as regionOf in lib/territory.ts. */
 const regionSql = Prisma.sql`CASE WHEN d.type = 'INTERNATIONAL' THEN ${INTERNATIONAL}::text
   ELSE COALESCE((SELECT rs.region::text FROM "RegionState" rs WHERE rs.state = d.state), ${UNMAPPED}::text) END`;
 
@@ -154,11 +154,11 @@ export const DIMENSIONS: Record<DimensionId, Dimension> = {
       return from ? yearsBetween(from, range.to) : [];
     },
   },
-  dealer: {
-    id: "dealer",
-    label: "Dealer",
-    param: "dealer",
-    noun: ["dealer", "dealers"],
+  customer: {
+    id: "customer",
+    label: "Customer",
+    param: "customer",
+    noun: ["customer", "customers"],
     roles: INTERNAL,
     order: "largest",
     group: () => Prisma.sql`d.id`,

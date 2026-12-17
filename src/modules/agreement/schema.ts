@@ -40,7 +40,7 @@ export const draftSchema = z.object({
 export type DraftInput = z.input<typeof draftSchema>;
 
 export const createSchema = z.object({
-  dealerId: z.string().min(1),
+  customerId: z.string().min(1),
   type: z.enum(AGREEMENT_TYPES, { error: "Choose a type." }),
   title: text(200).min(1, "Enter a title."),
 });

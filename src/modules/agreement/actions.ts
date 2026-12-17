@@ -20,7 +20,7 @@ import {
   sha256,
   storeSignatureImage,
 } from "@/src/lib/signatures";
-import type { ActionResult } from "@/src/modules/dealers/actions";
+import type { ActionResult } from "@/src/modules/customers/actions";
 import { inTx } from "@/src/modules/request-form/signing";
 import { renderAgreementHtml, sanitizeAgreementHtml, unknownFields } from "./html";
 import {
@@ -91,9 +91,9 @@ function audit(tx: Tx, ctx: Ctx, action: string, agreementId: string, meta: Pris
   });
 }
 
-const href = (dealerId: string, id: string) => `/dealers/${dealerId}/agreements/${id}`;
-const refresh = (dealerId: string) => {
-  revalidatePath(`/dealers/${dealerId}`, "layout");
+const href = (customerId: string, id: string) => `/customers/${customerId}/agreements/${id}`;
+const refresh = (customerId: string) => {
+  revalidatePath(`/customers/${customerId}`, "layout");
   revalidatePath("/dashboard");
 };
 
@@ -107,10 +107,10 @@ async function lockAgreement(tx: Tx, id: string): Promise<AgreementStatus | null
 async function findAgreement(user: SessionUser, id: string) {
   const a = await db.agreement.findUnique({
     where: { id },
-    include: { dealer: { select: { name: true, assignedStaffId: true, status: true } }, nextVersion: { select: { version: true } } },
+    include: { customer: { select: { name: true, assignedStaffId: true, status: true } }, nextVersion: { select: { version: true } } },
   });
-  if (!a || !(await getAgreementCustomer(user, a.dealerId))) return null;
-  if (user.role === "DEALER" && !a.sentAt) return null;
+  if (!a || !(await getAgreementCustomer(user, a.customerId))) return null;
+  if (user.role === "CUSTOMER" && !a.sentAt) return null;
   return a;
 }
 type Found = NonNullable<Awaited<ReturnType<typeof findAgreement>>>;
@@ -125,22 +125,22 @@ export async function createAgreement(raw: unknown): Promise<ActionResult> {
   if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
   const parsed = createSchema.safeParse(raw);
   if (!parsed.success) return fromZod(parsed.error);
-  const { dealerId, type, title } = parsed.data;
-  const customer = await getAgreementCustomer(user, dealerId);
+  const { customerId, type, title } = parsed.data;
+  const customer = await getAgreementCustomer(user, customerId);
   if (!customer) return fail(NOT_FOUND);
   if (customer.status !== "ACTIVE") return fail("Reactivate this customer before creating an agreement.");
-  const signatories = await defaultSignatories(dealerId, user.id);
+  const signatories = await defaultSignatories(customerId, user.id);
   const id = await inTx(async (tx) => {
     const number = await nextAgreementNumber(tx);
     const a = await tx.agreement.create({
-      data: { number, dealerId, type, title, bodyHtml: sanitizeAgreementHtml(starterBody(title)).html, draftSignatories: signatories, createdById: user.id },
+      data: { number, customerId, type, title, bodyHtml: sanitizeAgreementHtml(starterBody(title)).html, draftSignatories: signatories, createdById: user.id },
       select: { id: true },
     });
-    await audit(tx, ctx, "AGREEMENT_CREATED", a.id, { number, version: 1, type, title, dealerId });
+    await audit(tx, ctx, "AGREEMENT_CREATED", a.id, { number, version: 1, type, title, customerId });
     return a.id;
   });
-  refresh(dealerId);
-  redirect(`${href(dealerId, id)}/edit`);
+  refresh(customerId);
+  redirect(`${href(customerId, id)}/edit`);
 }
 
 /** Saves a draft inside the caller's transaction. Audits before/after only when something changed. */
@@ -174,7 +174,7 @@ export async function saveAgreementDraft(raw: unknown): Promise<ActionResult> {
   if (!a) return fail(NOT_FOUND);
   return attempt(async () => {
     const { changed } = await inTx((tx) => writeDraft(tx, ctx, parsed.data));
-    if (changed) refresh(a.dealerId);
+    if (changed) refresh(a.customerId);
     return { ok: true, message: changed ? "Draft saved." : "No changes to save." };
   });
 }
@@ -193,11 +193,11 @@ async function sendProblems(a: Found, d: Draft): Promise<string[]> {
   if (s.some((x) => !x.userId)) problems.push("Choose who signs each block. Customer signers need portal access.");
   const ids = s.flatMap((x) => (x.userId ? [x.userId] : []));
   if (new Set(ids).size !== ids.length) problems.push("Each person can sign only once.");
-  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true, status: true, dealerId: true, name: true } });
+  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true, status: true, customerId: true, name: true } });
   for (const x of s) {
     const u = users.find((y) => y.id === x.userId);
     if (!x.userId) continue;
-    const fits = x.party === "OMSONS" ? u?.role === "ADMIN" : u?.role === "DEALER" && u.dealerId === a.dealerId;
+    const fits = x.party === "OMSONS" ? u?.role === "ADMIN" : u?.role === "CUSTOMER" && u.customerId === a.customerId;
     if (!u || !fits) problems.push(`${x.name || "A signatory"} can't sign for ${x.party === "OMSONS" ? "Omsons" : "this customer"}. Choose another signer.`);
     else if (u.status !== "ACTIVE") problems.push(`${u.name}'s login isn't active yet. They must accept their invite before you send.`);
   }
@@ -213,11 +213,11 @@ export async function sendAgreement(raw: unknown): Promise<ActionResult> {
   const a = await findAgreement(user, d.agreementId);
   if (!a) return fail(NOT_FOUND);
   if (a.status !== "DRAFT") return fail(STALE);
-  if (a.dealer.status !== "ACTIVE") return fail("Reactivate this customer before sending.");
+  if (a.customer.status !== "ACTIVE") return fail("Reactivate this customer before sending.");
   const problems = await sendProblems(a, d);
   if (problems.length) return fail(`Can't send yet. ${problems.join(" ")}`);
   const sentAt = new Date();
-  const values = await getMergeValues(a.dealerId, { number: a.number, version: a.version, sentAt });
+  const values = await getMergeValues(a.customerId, { number: a.number, version: a.version, sentAt });
 
   return attempt(async () => {
     await inTx(async (tx) => {
@@ -232,10 +232,10 @@ export async function sendAgreement(raw: unknown): Promise<ActionResult> {
       });
       await audit(tx, ctx, "AGREEMENT_SENT", a.id, { contentHash, signatories: d.signatories.map((s) => ({ party: s.party, name: s.name })) });
       const title = label({ ...a, title: d.title });
-      await notify(tx, d.signatories.map((s) => s.userId), { title: `Agreement sent for signature: ${title}`, href: href(a.dealerId, a.id) });
-      await notify(tx, [a.dealer.assignedStaffId], { title: `Agreement sent to ${a.dealer.name}: ${title}`, href: href(a.dealerId, a.id) });
+      await notify(tx, d.signatories.map((s) => s.userId), { title: `Agreement sent for signature: ${title}`, href: href(a.customerId, a.id) });
+      await notify(tx, [a.customer.assignedStaffId], { title: `Agreement sent to ${a.customer.name}: ${title}`, href: href(a.customerId, a.id) });
     });
-    refresh(a.dealerId);
+    refresh(a.customerId);
     return { ok: true, message: "Sent for signature. The text is now locked." };
   });
 }
@@ -248,7 +248,7 @@ async function integrityAlert(a: Found, ctx: Ctx) {
   await notify(db, await adminIds(), {
     title: `Signing blocked: ${label(a)} was changed after it was sent`,
     body: "Its text no longer matches what was sent. Void it and send a new version.",
-    href: href(a.dealerId, a.id),
+    href: href(a.customerId, a.id),
   });
   return fail("This agreement can't be signed because its text changed after it was sent. Omsons has been alerted.");
 }
@@ -289,10 +289,10 @@ export async function signAgreement(raw: unknown): Promise<ActionResult> {
         });
         await audit(tx, ctx, "AGREEMENT_SIGNED", a.id, { signatoryId, party: turn.party, name: turn.name, method, contentHash: fresh.contentHash });
 
-        const link = href(a.dealerId, a.id);
+        const link = href(a.customerId, a.id);
         const next = currentTurn(rows.map((r) => (r.id === signatoryId ? { ...r, signedAt } : r)));
         if (turn.party === "CUSTOMER") {
-          await notify(tx, [a.dealer.assignedStaffId], { title: `${turn.name} (${a.dealer.name}) signed ${label(a)}`, href: link });
+          await notify(tx, [a.customer.assignedStaffId], { title: `${turn.name} (${a.customer.name}) signed ${label(a)}`, href: link });
         }
         if (next) {
           await notify(tx, [next.userId], { title: `Your turn to sign: ${label(a)}`, href: link });
@@ -301,14 +301,14 @@ export async function signAgreement(raw: unknown): Promise<ActionResult> {
         await tx.agreement.update({ where: { id: a.id }, data: { status: "SIGNED", completedAt: signedAt } });
         await audit(tx, ctx, "AGREEMENT_COMPLETED", a.id);
         if (a.type === "NDA") {
-          await tx.dealerDocument.create({
-            data: { dealerId: a.dealerId, type: "NDA", title: `${a.title} (${a.number} v${a.version})`, agreementId: a.id, signedOn: signedAt, uploadedById: user.id },
+          await tx.customerDocument.create({
+            data: { customerId: a.customerId, type: "NDA", title: `${a.title} (${a.number} v${a.version})`, agreementId: a.id, signedOn: signedAt, uploadedById: user.id },
           });
         }
-        await notify(tx, [a.dealer.assignedStaffId, ...rows.map((r) => r.userId)], { title: `Agreement signed by everyone: ${label(a)}`, href: link });
+        await notify(tx, [a.customer.assignedStaffId, ...rows.map((r) => r.userId)], { title: `Agreement signed by everyone: ${label(a)}`, href: link });
         return true;
       });
-      refresh(a.dealerId);
+      refresh(a.customerId);
       return { ok: true, message: completed ? "Signed. Everyone has signed, so the agreement is complete." : "Signed. The next signer has been notified." };
     });
   } catch (e) {
@@ -321,7 +321,7 @@ export async function signAgreement(raw: unknown): Promise<ActionResult> {
 
 export async function requestAgreementChange(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await session();
-  if (user.role !== "DEALER" || !can(user, "agreement", "create")) return fail("Only customers request changes. Edit the draft instead.");
+  if (user.role !== "CUSTOMER" || !can(user, "agreement", "create")) return fail("Only customers request changes. Edit the draft instead.");
   const parsed = changeRequestSchema.safeParse(raw);
   if (!parsed.success) return fromZod(parsed.error);
   const { agreementId, comment, quotedText } = parsed.data;
@@ -334,13 +334,13 @@ export async function requestAgreementChange(raw: unknown): Promise<ActionResult
       if (signed) throw new ActionError("You've already signed this agreement, so you can't request changes to it.");
       const cr = await tx.agreementChangeRequest.create({ data: { agreementId: a.id, requestedById: user.id, comment, quotedText }, select: { id: true } });
       await audit(tx, ctx, "AGREEMENT_CHANGE_REQUESTED", a.id, { changeRequestId: cr.id, comment, quotedText });
-      await notify(tx, [a.dealer.assignedStaffId, ...(await adminIds())], {
-        title: `${a.dealer.name} requested changes to ${label(a)}`,
+      await notify(tx, [a.customer.assignedStaffId, ...(await adminIds())], {
+        title: `${a.customer.name} requested changes to ${label(a)}`,
         body: comment.slice(0, 200),
-        href: `${href(a.dealerId, a.id)}/change-requests`,
+        href: `${href(a.customerId, a.id)}/change-requests`,
       });
     });
-    refresh(a.dealerId);
+    refresh(a.customerId);
     return { ok: true, message: "Change request sent. Omsons will review it and let you know." };
   });
 }
@@ -360,7 +360,7 @@ async function closeOpenRequests(tx: Tx, ctx: Ctx, a: Found, note: string) {
     where: { id: { in: open.map((o) => o.id) } },
     data: { status: "REJECTED", reviewNote: note, reviewedById: ctx.userId, reviewedAt: new Date() },
   });
-  await notify(tx, open.map((o) => o.requestedById), { title: `Change request closed: ${label(a)}`, body: note, href: `${href(a.dealerId, a.id)}/change-requests` });
+  await notify(tx, open.map((o) => o.requestedById), { title: `Change request closed: ${label(a)}`, body: note, href: `${href(a.customerId, a.id)}/change-requests` });
 }
 
 /** New DRAFT version copying body + signatories; `from` must be locked by the caller. */
@@ -371,7 +371,7 @@ async function createVersion(tx: Tx, ctx: Ctx, from: Found) {
   const version = (_max.version ?? from.version) + 1;
   const next = await tx.agreement.create({
     data: {
-      number: from.number, version, previousVersionId: from.id, dealerId: from.dealerId, type: from.type, title: from.title,
+      number: from.number, version, previousVersionId: from.id, customerId: from.customerId, type: from.type, title: from.title,
       bodyHtml: from.bodyHtml, draftSignatories: signatories, createdById: ctx.userId,
     },
     select: { id: true },
@@ -398,18 +398,18 @@ export async function approveChangeRequest(id: string): Promise<ActionResult> {
       await audit(tx, ctx, "AGREEMENT_CHANGE_APPROVED", a.id, { changeRequestId: cr.id, newVersionId: next.id, newVersion: next.version });
       await audit(tx, ctx, "AGREEMENT_VOIDED", a.id, { reason: SUPERSEDED_REASON });
       await closeOpenRequests(tx, ctx, a, "Another change request was approved, so this version was replaced.");
-      await notify(tx, [cr.requestedById, a.dealer.assignedStaffId], {
+      await notify(tx, [cr.requestedById, a.customer.assignedStaffId], {
         title: `Change request approved: ${label(a)}`,
         body: `Omsons is preparing version ${next.version}. You'll be asked to sign it once it's ready.`,
-        href: `${href(a.dealerId, a.id)}/change-requests`,
+        href: `${href(a.customerId, a.id)}/change-requests`,
       });
       return next;
     });
-    refresh(a.dealerId);
+    refresh(a.customerId);
     nextId = next.id;
     return { ok: true, message: `Approved. Version ${next.version} is ready to edit.` };
   });
-  if (nextId) redirect(`${href(a.dealerId, nextId)}/edit`);
+  if (nextId) redirect(`${href(a.customerId, nextId)}/edit`);
   return result;
 }
 
@@ -429,9 +429,9 @@ export async function rejectChangeRequest(raw: unknown): Promise<ActionResult> {
       });
       if (!done.count) throw new ActionError("This request was already reviewed.");
       await audit(tx, ctx, "AGREEMENT_CHANGE_REJECTED", a.id, { changeRequestId: cr.id, note });
-      await notify(tx, [cr.requestedById, a.dealer.assignedStaffId], { title: `Change request rejected: ${label(a)}`, body: note, href: `${href(a.dealerId, a.id)}/change-requests` });
+      await notify(tx, [cr.requestedById, a.customer.assignedStaffId], { title: `Change request rejected: ${label(a)}`, body: note, href: `${href(a.customerId, a.id)}/change-requests` });
     });
-    refresh(a.dealerId);
+    refresh(a.customerId);
     return { ok: true, message: "Request rejected. The customer has been notified." };
   });
 }
@@ -456,10 +456,10 @@ export async function voidAgreement(raw: unknown): Promise<ActionResult> {
       await closeOpenRequests(tx, ctx, a, "The agreement was voided.");
       if (a.sentAt) {
         const signers = await tx.agreementSignatory.findMany({ where: { agreementId: a.id }, select: { userId: true } });
-        await notify(tx, [a.dealer.assignedStaffId, ...signers.map((s) => s.userId)], { title: `Agreement voided: ${label(a)}`, body: reason, href: href(a.dealerId, a.id) });
+        await notify(tx, [a.customer.assignedStaffId, ...signers.map((s) => s.userId)], { title: `Agreement voided: ${label(a)}`, body: reason, href: href(a.customerId, a.id) });
       }
     });
-    refresh(a.dealerId);
+    refresh(a.customerId);
     return { ok: true, message: "Agreement voided." };
   });
 }
@@ -477,10 +477,10 @@ export async function createNewVersion(agreementId: string): Promise<ActionResul
       if (status !== "VOID" && status !== "SIGNED") throw new ActionError("Only a signed or void agreement gets a new version. Edit or void this one instead.");
       return createVersion(tx, ctx, a);
     });
-    refresh(a.dealerId);
+    refresh(a.customerId);
     nextId = next.id;
     return { ok: true, message: `Version ${next.version} created.` };
   });
-  if (nextId) redirect(`${href(a.dealerId, nextId)}/edit`);
+  if (nextId) redirect(`${href(a.customerId, nextId)}/edit`);
   return result;
 }

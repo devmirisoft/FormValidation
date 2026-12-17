@@ -69,7 +69,7 @@ export type DashboardCharts = {
 export type EtaRiskRow = {
   projectId: string;
   requestNo: string;
-  dealer: string;
+  customer: string;
   stage: Stage;
   eta: Date;
   /** Negative = days past ETA. */

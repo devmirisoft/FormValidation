@@ -46,7 +46,7 @@ const FIELDS = [
   "linkedRsmIds",
 ] as const;
 
-/** Required by the staff form only; the schema keeps them optional for other callers (seed, dealer logins). */
+/** Required by the staff form only; the schema keeps them optional for other callers (seed, customer logins). */
 const REQUIRED: Record<string, string> = {
   phone: "Enter a mobile number.",
   gender: "Choose a gender.",
@@ -81,7 +81,7 @@ export async function saveStaff(raw: unknown): Promise<StaffActionResult> {
     return { ok: false, error: "Check the highlighted fields and try again.", fieldErrors: { ...missing, ...(parsed.error && zodErrors(parsed.error)) } };
   }
   const u = parsed.data;
-  if (u.role === "DEALER") return fail("Dealer logins are given from the dealer's contacts.", "role");
+  if (u.role === "CUSTOMER") return fail("Customer logins are given from the customer's contacts.", "role");
   const resolved = await resolveTerritory(u, territoryLookup, user.id); // with no NSM or RSM yet, the saving admin
   if (!resolved.ok) return fail(resolved.error, resolved.field);
   const { linkedRsmIds, ...t } = resolved.territory;
@@ -89,23 +89,23 @@ export async function saveStaff(raw: unknown): Promise<StaffActionResult> {
   const before = u.id
     ? await db.user.findUnique({
         where: { id: u.id },
-        include: { linkedRsms: { select: { id: true } }, _count: { select: { directReports: true, assignedDealers: true } } },
+        include: { linkedRsms: { select: { id: true } }, _count: { select: { directReports: true, assignedCustomers: true } } },
       })
     : null;
-  if (u.id && (!before || before.role === "DEALER")) return fail("This staff member doesn't exist. Go back to the staff list and try again.");
+  if (u.id && (!before || before.role === "CUSTOMER")) return fail("This staff member doesn't exist. Go back to the staff list and try again.");
   if (u.role === "ADMIN" && before?.role !== "ADMIN") return fail("Admins can't be added here. Choose Staff or QC Head.", "role");
   if (before) {
     if (before.id === user.id && u.role !== before.role) return fail("You can't change your own role. Ask another admin to do it.", "role");
-    // Keep the tree valid: reports stay under the right level and region, and dealers stay with staff.
+    // Keep the tree valid: reports stay under the right level and region, and customers stay with staff.
     // Giving a first region to someone who predates regions isn't a move.
-    const { directReports, assignedDealers } = before._count;
+    const { directReports, assignedCustomers } = before._count;
     const moved = before.region !== null && t.region !== before.region;
     if (directReports && (u.role !== before.role || u.staffLevel !== before.staffLevel || moved)) {
       const field = u.role !== before.role ? "role" : u.staffLevel !== before.staffLevel ? "staffLevel" : "region";
       return fail(`Move their ${count(directReports, "direct report")} to another manager first.`, field);
     }
-    if (assignedDealers && (u.role !== "STAFF" || u.staffLevel === "WAREHOUSE")) {
-      return fail(`Reassign their ${count(assignedDealers, "dealer")} to another staff member first.`, u.role !== "STAFF" ? "role" : "staffLevel");
+    if (assignedCustomers && (u.role !== "STAFF" || u.staffLevel === "WAREHOUSE")) {
+      return fail(`Reassign their ${count(assignedCustomers, "customer")} to another staff member first.`, u.role !== "STAFF" ? "role" : "staffLevel");
     }
     // An ASM can't drop a state their SMs have cities in.
     const dropped = before.staffLevel === "ASM" ? before.territoryStates.filter((s) => !t.territoryStates.includes(s)) : [];

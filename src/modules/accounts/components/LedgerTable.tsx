@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/src/components/ui/Badge";
 import { card, tableHeadCell, textLink } from "@/src/components/ui/styles";
-import { formatINR } from "@/src/modules/dealers/options";
+import { formatINR } from "@/src/modules/customers/options";
 import { formatDay } from "@/src/modules/reports/dates";
 import type { LedgerView } from "../queries";
 import { LEDGER_TYPE_LABELS } from "../schema";
@@ -15,14 +15,14 @@ export function StatusBadge<S extends string>({ labels, status }: { labels: Reco
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
-/** Positive = the dealer owes (Dr); negative = paid in advance (Cr). */
+/** Positive = the customer owes (Dr); negative = paid in advance (Cr). */
 export const drCr = (v: LedgerView["opening"]) => (v.isZero() ? formatINR(0) : `${formatINR(v.abs().toString())} ${v.isNegative() ? "Cr" : "Dr"}`);
 
 /** Ledger entries with running balance. `role` decides who may reverse: staff only tax invoices, admins any entry. */
-export function LedgerTable({ ledger, role }: { ledger: LedgerView; role: "ADMIN" | "STAFF" | "DEALER" }) {
+export function LedgerTable({ ledger, role }: { ledger: LedgerView; role: "ADMIN" | "STAFF" | "CUSTOMER" }) {
   const canReverse = (r: LedgerView["rows"][number]) =>
     !r.reversed && !r.reversesId && (role === "ADMIN" || (role === "STAFF" && r.type === "INVOICE"));
-  const actions = role !== "DEALER";
+  const actions = role !== "CUSTOMER";
   const cell = "px-4 py-2.5";
   return (
     <div className={`${card} overflow-x-auto`}>

@@ -3,12 +3,12 @@ import type { Role, StaffLevel } from "../generated/prisma/enums";
 
 export type { Role, StaffLevel };
 
-export const ROLES = ["ADMIN", "STAFF", "DEALER", "QC_HEAD"] as const satisfies readonly Role[];
+export const ROLES = ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"] as const satisfies readonly Role[];
 
 export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Admin",
   STAFF: "Staff",
-  DEALER: "Dealer",
+  CUSTOMER: "Customer",
   QC_HEAD: "QC Head",
 };
 
@@ -20,7 +20,7 @@ export function roleLabel(role: Role, staffLevel: StaffLevel | null): string {
 export type AppModule =
   | "dashboard"
   | "projects"
-  | "dealers"
+  | "customers"
   | "staff"
   | "accounts"
   | "approvals"
@@ -29,14 +29,14 @@ export type AppModule =
 
 // Which modules each role can open. Drives navigation now; route guards should use canAccess() too.
 const MODULE_ACCESS: Record<AppModule, readonly Role[]> = {
-  dashboard: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
-  projects: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
-  dealers: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"], // = PERMISSIONS.dealerMaster view
+  dashboard: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"],
+  projects: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"],
+  customers: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"], // = PERMISSIONS.customerMaster view
   staff: ["ADMIN"],
-  accounts: ["ADMIN", "STAFF", "DEALER"], // = PERMISSIONS.accounts; never the QC Head (no money)
+  accounts: ["ADMIN", "STAFF", "CUSTOMER"], // = PERMISSIONS.accounts; never the QC Head (no money)
   approvals: ["ADMIN", "STAFF", "QC_HEAD"],
-  reports: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
-  notifications: ["ADMIN", "STAFF", "DEALER", "QC_HEAD"],
+  reports: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"],
+  notifications: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"],
 };
 
 export const canAccess = (role: Role, module: AppModule): boolean => MODULE_ACCESS[module].includes(role);
@@ -47,7 +47,7 @@ export const canAccess = (role: Role, module: AppModule): boolean => MODULE_ACCE
 export type Action = "view" | "create" | "edit" | "approve";
 export type PermissionModule =
   | "dashboard"
-  | "dealerMaster"
+  | "customerMaster"
   | "staffMaster"
   | "requestForm"
   | "agreement"
@@ -63,20 +63,20 @@ const VIEW = ["view"] as const satisfies readonly Action[];
 const NONE = [] as const satisfies readonly Action[];
 
 export const PERMISSIONS: Record<PermissionModule, Record<Role, readonly Action[]>> = {
-  //                  ADMIN         STAFF          DEALER        QC_HEAD
-  dashboard:         { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: YES },
-  // approve: "Dealer edits need approval" — staff (within scope) and admins review dealer change requests.
-  dealerMaster:    { ADMIN: [...YES, "approve"], STAFF: [...YES, "approve"], DEALER: VIEW, QC_HEAD: VIEW },
-  staffMaster:       { ADMIN: YES,  STAFF: YES,    DEALER: NONE, QC_HEAD: NONE },
-  requestForm:       { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: VIEW }, // QC Head: VIEW until confirmed (CLAUDE.md)
-  // approve: admins review customer change requests. DEALER "YES" = sign + request changes, never edit the text.
-  agreement:         { ADMIN: [...YES, "approve"], STAFF: VIEW, DEALER: YES, QC_HEAD: NONE },
-  accounts:          { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: NONE },
-  protocol:          { ADMIN: VIEW, STAFF: VIEW,   DEALER: YES,  QC_HEAD: YES },
-  drugReceipt:       { ADMIN: VIEW, STAFF: VIEW,   DEALER: VIEW, QC_HEAD: YES },
-  validationProcess: { ADMIN: VIEW, STAFF: VIEW,   DEALER: VIEW, QC_HEAD: YES },
-  finalClosure:      { ADMIN: VIEW, STAFF: VIEW,   DEALER: YES,  QC_HEAD: YES },
-  reports:           { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: YES },
+  //                  ADMIN         STAFF          CUSTOMER        QC_HEAD
+  dashboard:         { ADMIN: YES,  STAFF: YES,    CUSTOMER: YES,  QC_HEAD: YES },
+  // approve: "Customer edits need approval" — staff (within scope) and admins review customer change requests.
+  customerMaster:    { ADMIN: [...YES, "approve"], STAFF: [...YES, "approve"], CUSTOMER: VIEW, QC_HEAD: VIEW },
+  staffMaster:       { ADMIN: YES,  STAFF: YES,    CUSTOMER: NONE, QC_HEAD: NONE },
+  requestForm:       { ADMIN: YES,  STAFF: YES,    CUSTOMER: YES,  QC_HEAD: VIEW }, // QC Head: VIEW until confirmed (CLAUDE.md)
+  // approve: admins review customer change requests. CUSTOMER "YES" = sign + request changes, never edit the text.
+  agreement:         { ADMIN: [...YES, "approve"], STAFF: VIEW, CUSTOMER: YES, QC_HEAD: NONE },
+  accounts:          { ADMIN: YES,  STAFF: YES,    CUSTOMER: YES,  QC_HEAD: NONE },
+  protocol:          { ADMIN: VIEW, STAFF: VIEW,   CUSTOMER: YES,  QC_HEAD: YES },
+  drugReceipt:       { ADMIN: VIEW, STAFF: VIEW,   CUSTOMER: VIEW, QC_HEAD: YES },
+  validationProcess: { ADMIN: VIEW, STAFF: VIEW,   CUSTOMER: VIEW, QC_HEAD: YES },
+  finalClosure:      { ADMIN: VIEW, STAFF: VIEW,   CUSTOMER: YES,  QC_HEAD: YES },
+  reports:           { ADMIN: YES,  STAFF: YES,    CUSTOMER: YES,  QC_HEAD: YES },
 };
 
 /**
@@ -118,7 +118,7 @@ export function managerLevelFor(r: ChainLevel): ChainLevel | null {
 
 /**
  * Who someone reports to: an admin for the QC Head and the NSM, the level directly above for other
- * staff, no one for admins, dealers and warehouse staff. Admin → (QC Head, NSM → RSM → ASM → SM).
+ * staff, no one for admins, customers and warehouse staff. Admin → (QC Head, NSM → RSM → ASM → SM).
  */
 export function managerFor(role: Role, level: StaffLevel | null): { role: Role; staffLevel: StaffLevel | null } | null {
   if (role === "QC_HEAD" || (role === "STAFF" && level === "NSM")) return { role: "ADMIN", staffLevel: null };

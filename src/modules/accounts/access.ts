@@ -50,7 +50,7 @@ export async function accountsSession(action: Action = "view"): Promise<{ user: 
   return { user, ctx: { userId: user.id, ...requestContext(await headers()) } };
 }
 
-/** Omsons staff and admins: they quote, review and post. Dealers only answer, upload and pay. */
+/** Omsons staff and admins: they quote, review and post. Customers only answer, upload and pay. */
 export { isInternal } from "./queries";
 
 /** Status changes and ledger posts: before/after go in meta. */
@@ -68,7 +68,7 @@ export async function scopedProject(user: SessionUser, projectId: string) {
       number: true,
       stage: true,
       testProductName: true,
-      dealer: {
+      customer: {
         select: {
           id: true, name: true, type: true, state: true, country: true, status: true, assignedStaffId: true,
           paymentTerms: true, creditLimit: true, creditDays: true,
@@ -89,9 +89,9 @@ export async function lockProject(tx: Tx, projectId: string) {
   return row;
 }
 
-/** Portal logins of the dealer, for "your quotation is ready" style notices. */
-export async function dealerUserIds(tx: Tx, dealerId: string): Promise<string[]> {
-  const users = await tx.user.findMany({ where: { dealerId, role: "DEALER", status: "ACTIVE" }, select: { id: true } });
+/** Portal logins of the customer, for "your quotation is ready" style notices. */
+export async function customerUserIds(tx: Tx, customerId: string): Promise<string[]> {
+  const users = await tx.user.findMany({ where: { customerId, role: "CUSTOMER", status: "ACTIVE" }, select: { id: true } });
   return users.map((u) => u.id);
 }
 
@@ -100,7 +100,7 @@ export async function postLedger(
   tx: Tx,
   ctx: Ctx,
   entry: {
-    dealerId: string;
+    customerId: string;
     projectId?: string | null;
     date: string;
     type: LedgerEntryType;
@@ -115,7 +115,7 @@ export async function postLedger(
 ) {
   const row = await tx.ledgerEntry.create({
     data: {
-      dealerId: entry.dealerId,
+      customerId: entry.customerId,
       projectId: entry.projectId ?? null,
       date: new Date(`${entry.date}T00:00:00Z`),
       type: entry.type,
@@ -130,7 +130,7 @@ export async function postLedger(
     },
   });
   await audit(tx, ctx, "LEDGER_POSTED", "LedgerEntry", row.id, {
-    dealerId: row.dealerId,
+    customerId: row.customerId,
     projectId: row.projectId,
     before: null,
     after: { type: row.type, date: entry.date, debit: row.debit.toString(), credit: row.credit.toString(), reference: row.reference, reversesId: row.reversesId },
@@ -151,7 +151,7 @@ export async function issueProformaInTx(tx: Tx, ctx: Ctx, quotationId: string) {
       number,
       quotationId: q.id,
       projectId: q.projectId,
-      dealerId: q.dealerId,
+      customerId: q.customerId,
       placeOfSupply: q.placeOfSupply,
       taxType: q.taxType,
       gstRate: q.gstRate,

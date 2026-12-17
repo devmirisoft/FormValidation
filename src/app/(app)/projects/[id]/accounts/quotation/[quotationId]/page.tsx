@@ -6,8 +6,8 @@ import { buttonClass } from "@/src/components/ui/Button";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { card, iconProps, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
-import { formatINR } from "@/src/modules/dealers/options";
-import { Loading } from "@/src/modules/dealers/components/Loading";
+import { formatINR } from "@/src/modules/customers/options";
+import { Loading } from "@/src/modules/customers/components/Loading";
 import { todayIst } from "@/src/modules/reports/dates";
 import { formatPrintDate } from "@/src/modules/request-form/options";
 import {
@@ -18,7 +18,7 @@ import {
 } from "@/src/modules/accounts/components/DocumentActions";
 import { StatusBadge } from "@/src/modules/accounts/components/LedgerTable";
 import { TaxDocument } from "@/src/modules/accounts/components/TaxDocument";
-import { dealerBalance, getCompanySettings, getQuotation, isInternal } from "@/src/modules/accounts/queries";
+import { customerBalance, getCompanySettings, getQuotation, isInternal } from "@/src/modules/accounts/queries";
 import { QUOTATION_STATUS } from "@/src/modules/accounts/schema";
 
 type Params = PageProps<"/projects/[id]/accounts/quotation/[quotationId]">["params"];
@@ -46,10 +46,10 @@ async function QuotationPage({ params }: { params: Params }) {
   const expired = q.validUntil.toISOString().slice(0, 10) < todayIst();
 
   let warning: string | null = null;
-  if (staff && q.status === "DRAFT" && q.dealer.paymentTerms === "CREDIT" && q.dealer.creditLimit) {
-    const owed = await dealerBalance(q.dealerId);
-    if (owed.plus(q.total).gt(q.dealer.creditLimit)) {
-      warning = `Outstanding ${formatINR(owed.toString())} plus this quotation ${formatINR(q.total.toString())} is over the ${formatINR(q.dealer.creditLimit.toString())} credit limit.`;
+  if (staff && q.status === "DRAFT" && q.customer.paymentTerms === "CREDIT" && q.customer.creditLimit) {
+    const owed = await customerBalance(q.customerId);
+    if (owed.plus(q.total).gt(q.customer.creditLimit)) {
+      warning = `Outstanding ${formatINR(owed.toString())} plus this quotation ${formatINR(q.total.toString())} is over the ${formatINR(q.customer.creditLimit.toString())} credit limit.`;
     }
   }
 
@@ -96,7 +96,7 @@ async function QuotationPage({ params }: { params: Params }) {
         <InlineMessage tone="warning">This quotation expired on {formatPrintDate(q.validUntil)}. Ask for a revision to get a current one.</InlineMessage>
       )}
       {q.status === "SENT" && staff && expired && (
-        <InlineMessage tone="warning">The validity date has passed, so the dealer can't accept it. Revise it with a new date.</InlineMessage>
+        <InlineMessage tone="warning">The validity date has passed, so the customer can't accept it. Revise it with a new date.</InlineMessage>
       )}
       {q.customerComment && (q.status === "REJECTED" || q.status === "REVISION_REQUESTED") && (
         <Note title={q.status === "REJECTED" ? "Reason for rejection" : "Changes requested"}>{q.customerComment}</Note>
@@ -122,7 +122,7 @@ async function QuotationPage({ params }: { params: Params }) {
           title="Quotation"
           watermark={WATERMARKS[q.status]}
           company={company}
-          dealer={q.dealer}
+          customer={q.customer}
           placeOfSupply={q.placeOfSupply}
           meta={[
             ["Quotation no.", q.number],

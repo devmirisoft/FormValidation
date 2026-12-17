@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { StaffForm } from "@/src/modules/staff/components/StaffForm";
 import { getStaffMember, loadStaffFormContext } from "@/src/modules/staff/queries";
 
@@ -20,7 +20,7 @@ async function EditStaff({ params }: { params: PageProps<"/staff/[id]/edit">["pa
   if (!user) redirect(`/login?callbackUrl=/staff/${id}/edit`);
   if (user.role !== "ADMIN") redirect("/staff"); // admin only, see modules/staff/actions.ts
   const [member, context] = await Promise.all([getStaffMember(id), loadStaffFormContext()]);
-  if (!member || member.role === "DEALER") notFound();
+  if (!member || member.role === "CUSTOMER") notFound();
   const invited = member.status === "INVITED";
 
   return (

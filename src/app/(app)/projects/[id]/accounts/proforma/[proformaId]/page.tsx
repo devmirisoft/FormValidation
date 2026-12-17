@@ -5,8 +5,8 @@ import { ArrowLeft, Download } from "lucide-react";
 import { buttonClass } from "@/src/components/ui/Button";
 import { card, iconProps, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
-import { formatINR } from "@/src/modules/dealers/options";
-import { Loading } from "@/src/modules/dealers/components/Loading";
+import { formatINR } from "@/src/modules/customers/options";
+import { Loading } from "@/src/modules/customers/components/Loading";
 import { formatPrintDate } from "@/src/modules/request-form/options";
 import { CancelProformaButton } from "@/src/modules/accounts/components/DocumentActions";
 import { StatusBadge } from "@/src/modules/accounts/components/LedgerTable";
@@ -69,7 +69,7 @@ async function ProformaPage({ params }: { params: Params }) {
           title="Proforma invoice"
           watermark={pi.status === "CANCELLED" ? "Cancelled" : null}
           company={company}
-          dealer={pi.dealer}
+          customer={pi.customer}
           placeOfSupply={pi.placeOfSupply}
           meta={[
             ["Proforma no.", pi.number],

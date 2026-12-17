@@ -5,14 +5,14 @@ import { z } from "zod";
 import { Prisma } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
 import { notify, sendEmails, type PendingEmail } from "@/src/lib/notify";
-import { formatINR, gstCodeFor } from "@/src/modules/dealers/options";
+import { formatINR, gstCodeFor } from "@/src/modules/customers/options";
 import { addDays, todayIst } from "@/src/modules/reports/dates";
 import {
   ActionError,
   accountsSession,
   attempt,
   audit,
-  dealerUserIds,
+  customerUserIds,
   fail,
   fromZod,
   inTx,
@@ -51,12 +51,12 @@ function quoteBlocker(p: ScopedProject): string | null {
 async function priced(project: ScopedProject, lines: QuotationLineInput[]) {
   const settings = await db.companySettings.findUnique({ where: { id: 1 } });
   if (!settings) throw new ActionError(NO_SETTINGS);
-  const taxType = taxTypeFor(project.dealer, settings.state);
+  const taxType = taxTypeFor(project.customer, settings.state);
   const t = computeTotals(lines, taxType, settings.gstRate);
   return {
     settings,
     fields: {
-      placeOfSupply: placeOfSupply(project.dealer, gstCodeFor(project.dealer.state)),
+      placeOfSupply: placeOfSupply(project.customer, gstCodeFor(project.customer.state)),
       taxType,
       gstRate: settings.gstRate,
       subtotal: t.subtotal,
@@ -82,17 +82,17 @@ async function priced(project: ScopedProject, lines: QuotationLineInput[]) {
   };
 }
 
-/** Outstanding + this quotation over the credit limit → a warning (never a block). Advance dealers have no credit. */
+/** Outstanding + this quotation over the credit limit → a warning (never a block). Advance customers have no credit. */
 async function creditWarning(project: ScopedProject, total: Prisma.Decimal): Promise<string | undefined> {
-  const { paymentTerms, creditLimit, id } = project.dealer;
+  const { paymentTerms, creditLimit, id } = project.customer;
   if (paymentTerms !== "CREDIT" || !creditLimit) return undefined;
-  const sums = await db.ledgerEntry.aggregate({ where: { dealerId: id }, _sum: { debit: true, credit: true } });
+  const sums = await db.ledgerEntry.aggregate({ where: { customerId: id }, _sum: { debit: true, credit: true } });
   const outstanding = new Prisma.Decimal(sums._sum.debit ?? 0).minus(sums._sum.credit ?? 0);
   if (outstanding.plus(total).lte(creditLimit)) return undefined;
   return `Outstanding ${formatINR(outstanding.toString())} plus this quotation ${formatINR(total.toString())} is over the ${formatINR(creditLimit.toString())} credit limit.`;
 }
 
-/** DRAFT → SENT; the first quotation sent moves the project to Quoted. Returns the dealer's notices. */
+/** DRAFT → SENT; the first quotation sent moves the project to Quoted. Returns the customer's notices. */
 async function sendInTx(tx: Tx, ctx: Ctx, quotationId: string, project: ScopedProject, stage: string): Promise<PendingEmail[]> {
   const q = await tx.quotation.findUniqueOrThrow({ where: { id: quotationId }, select: { status: true, number: true, version: true, total: true, validUntil: true } });
   if (q.status !== "DRAFT") throw new ActionError("Only a draft can be sent.");
@@ -104,7 +104,7 @@ async function sendInTx(tx: Tx, ctx: Ctx, quotationId: string, project: ScopedPr
     await tx.project.update({ where: { id: project.id }, data: { stage: "QUOTED" } });
     await audit(tx, ctx, "PROJECT_STAGE_CHANGED", "Project", project.id, { before: { stage }, after: { stage: "QUOTED" }, cause: label(q) });
   }
-  return notify(tx, await dealerUserIds(tx, project.dealer.id), {
+  return notify(tx, await customerUserIds(tx, project.customer.id), {
     title: `Quotation ${label(q)} is ready for your review`,
     body: `${project.number}${project.testProductName ? ` · ${project.testProductName}` : ""} · ${formatINR(q.total.toString())}`,
     href: href(project.id, quotationId),
@@ -145,7 +145,7 @@ export async function saveQuotation(raw: unknown, send: boolean): Promise<{ ok: 
         if (open) throw new ActionError(open.status === "DRAFT" ? "A draft quotation already exists for this project. Open it to continue." : "This project already has a quotation. Revise it instead.");
         const number = await nextDocumentNumber(tx, "QT");
         const created = await tx.quotation.create({
-          data: { ...doc, number, version: 1, projectId: project.id, dealerId: project.dealer.id, createdById: user.id, lines: { create: p.lines } },
+          data: { ...doc, number, version: 1, projectId: project.id, customerId: project.customer.id, createdById: user.id, lines: { create: p.lines } },
         });
         await audit(tx, ctx, "QUOTATION_CREATED", "Quotation", created.id, {
           projectId: project.id, before: null, after: { status: "DRAFT", number, version: 1, total: p.fields.total.toString() },
@@ -161,10 +161,10 @@ export async function saveQuotation(raw: unknown, send: boolean): Promise<{ ok: 
   await sendEmails(emails);
   refresh(project.id);
   const warning = send ? await creditWarning(project, result.total) : undefined;
-  return { ok: true, id: result.id, message: send ? "Quotation sent to the dealer." : "Draft saved.", warning };
+  return { ok: true, id: result.id, message: send ? "Quotation sent to the customer." : "Draft saved.", warning };
 }
 
-/** A quotation `user` may act on, with its project, or null. Dealers never see drafts. */
+/** A quotation `user` may act on, with its project, or null. Customers never see drafts. */
 async function scopedQuotation(user: Awaited<ReturnType<typeof accountsSession>>["user"], quotationId: string) {
   const q = await db.quotation.findFirst({
     where: { id: quotationId, ...(isInternal(user) ? {} : { sentAt: { not: null } }) },
@@ -196,7 +196,7 @@ export async function sendQuotation(raw: unknown): Promise<ActionResult> {
   await sendEmails(emails);
   refresh(found.project.id);
   const warning = await creditWarning(found.project, found.q.total);
-  return { ok: true, message: warning ? `Quotation sent. Note: ${warning}` : "Quotation sent to the dealer." };
+  return { ok: true, message: warning ? `Quotation sent. Note: ${warning}` : "Quotation sent to the customer." };
 }
 
 /** Sent, rejected or revision requested → a new draft version with the same number; the old one is superseded. */
@@ -229,7 +229,7 @@ export async function reviseQuotation(raw: unknown): Promise<ActionResult> {
       await audit(tx, ctx, "QUOTATION_SUPERSEDED", "Quotation", q.id, { projectId: project.id, before: { status: q.status }, after: { status: "SUPERSEDED" } });
       const next = await tx.quotation.create({
         data: {
-          ...p.fields, number: q.number, version: q.version + 1, projectId: project.id, dealerId: project.dealer.id,
+          ...p.fields, number: q.number, version: q.version + 1, projectId: project.id, customerId: project.customer.id,
           validUntil: day(validUntil), terms: old.terms, internalNote: old.internalNote, createdById: user.id, lines: { create: p.lines },
         },
       });
@@ -270,7 +270,7 @@ export async function cancelQuotation(raw: unknown): Promise<ActionResult> {
         projectId: project.id, before: { status: q.status }, after: { status: "CANCELLED" }, reason: input.data.reason,
       });
       if (q.status !== "DRAFT") {
-        emails = await notify(tx, await dealerUserIds(tx, project.dealer.id), {
+        emails = await notify(tx, await customerUserIds(tx, project.customer.id), {
           title: `Quotation ${label(q)} was withdrawn`,
           body: input.data.reason,
           href: href(project.id, q.id),
@@ -285,10 +285,10 @@ export async function cancelQuotation(raw: unknown): Promise<ActionResult> {
   return { ok: true, message: "Quotation cancelled." };
 }
 
-/** The dealer's answer: accept (issues the proforma), reject, or ask for a revision (comment required for both). */
+/** The customer's answer: accept (issues the proforma), reject, or ask for a revision (comment required for both). */
 export async function decideQuotation(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await accountsSession("edit");
-  if (user.role !== "DEALER") return fail("Only the dealer can accept or reject a quotation.");
+  if (user.role !== "CUSTOMER") return fail("Only the customer can accept or reject a quotation.");
   const input = decisionSchema.safeParse(raw);
   if (!input.success) return fromZod(input.error);
   const { quotationId, decision, comment } = input.data;
@@ -315,8 +315,8 @@ export async function decideQuotation(raw: unknown): Promise<ActionResult> {
       });
       const pi = decision === "ACCEPT" ? await issueProformaInTx(tx, ctx, q.id) : null;
       const verb = { ACCEPT: "accepted", REJECT: "rejected", REVISION: "needs a revision" }[decision];
-      emails = await notify(tx, [project.dealer.assignedStaffId, q.createdById], {
-        title: `${project.dealer.name}: quotation ${label(q)} ${verb}`,
+      emails = await notify(tx, [project.customer.assignedStaffId, q.createdById], {
+        title: `${project.customer.name}: quotation ${label(q)} ${verb}`,
         body: pi ? `Proforma invoice ${pi.number} was issued.` : comment,
         href: href(project.id, q.id),
       });

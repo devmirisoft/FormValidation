@@ -10,7 +10,7 @@ import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { Toast } from "@/src/components/ui/Toast";
 import { card, focusRing, iconProps, input, sectionHeading, tableHeadCell } from "@/src/components/ui/styles";
 import type { TaxType } from "@/src/generated/prisma/enums";
-import { formatINR } from "@/src/modules/dealers/options";
+import { formatINR } from "@/src/modules/customers/options";
 import { todayIst } from "@/src/modules/reports/dates";
 import { computeTotals, TAX_TYPE_LABELS } from "../gst";
 import { saveQuotation } from "../quotation";
@@ -53,7 +53,7 @@ export function QuotationForm({
   initial: { lines: LineDraft[]; validUntil: string; terms: string; internalNote: string };
   taxType: TaxType;
   gstRate: string;
-  /** Credit dealers with a limit: for the over-limit warning. */
+  /** Credit customers with a limit: for the over-limit warning. */
   credit: { limit: string; outstanding: string } | null;
   cancelHref: string;
 }) {
@@ -236,7 +236,7 @@ export function QuotationForm({
           <Link href={cancelHref} className={buttonClass("ghost")}>Cancel</Link>
           <Button type="submit" pending={pending && !sending} disabled={pending} icon={<Save {...iconProps} />}>Save draft</Button>
           <Button variant="primary" pending={pending && sending} disabled={pending} icon={<Send {...iconProps} />} onClick={() => submit(true)}>
-            Send to dealer
+            Send to customer
           </Button>
         </div>
       </div>

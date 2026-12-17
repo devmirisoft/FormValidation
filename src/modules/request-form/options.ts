@@ -2,20 +2,20 @@
 import type { ProjectStage, RequestStatus } from "@/src/generated/prisma/enums";
 import { STAGE_LABELS as OPEN_STAGE_LABELS } from "@/src/modules/dashboard/admin/types";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 /** Server-enforced upload limit for attachments (shown as "100 MB"). */
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 export const MAX_SIGNATORIES = 3;
 export const MAX_COMPONENTS = 100;
 
 export const SECTIONS = [
-  { key: "dealer", nav: "Dealer", title: "Details of the dealer", description: "Who the validation is for. Taken from the dealer master." },
+  { key: "customer", nav: "Customer", title: "Details of the customer", description: "Who the validation is for. Taken from the customer master." },
   { key: "studies", nav: "Studies", title: "Selection of the studies to be validated", description: "Tick mark on the studies to be performed under Process Specific Validation." },
   { key: "filter", nav: "Filter", title: "Details of filter to be used for filtration", description: "Membrane, filter type and size, and how the filter is sterilized." },
   { key: "product", nav: "Test product", title: "Details of the test product to be validated", description: "Composition and properties of the drug or test product." },
   { key: "filtration", nav: "Filtration", title: "Parameters for filtration", description: "Minimum and maximum process conditions. The maximum can't be below the minimum." },
   { key: "disposition", nav: "Drug disposition", title: "Drug disposition procedure", description: "How the remaining drug is disposed of. Write it, attach a PDF, or both." },
-  { key: "signatories", nav: "Signatories", title: "Signatories (dealer)", description: "One to three people who sign by email with a one-time code after you submit." },
+  { key: "signatories", nav: "Signatories", title: "Signatories (customer)", description: "One to three people who sign by email with a one-time code after you submit." },
 ] as const;
 export type SectionKey = (typeof SECTIONS)[number]["key"];
 export const sectionAnchor = (key: SectionKey) => `section-${key}`;

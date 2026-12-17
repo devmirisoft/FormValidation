@@ -7,7 +7,7 @@ import { Dialog } from "@/src/components/ui/Dialog";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { iconProps, input } from "@/src/components/ui/styles";
-import { useAction } from "@/src/modules/dealers/components/ActionButtons";
+import { useAction } from "@/src/modules/customers/components/ActionButtons";
 import { todayIst } from "@/src/modules/reports/dates";
 import { submitPayment } from "../payments";
 import { submitPurchaseOrder } from "../purchase-order";
@@ -94,7 +94,7 @@ export function PurchaseOrderDialog({ projectId, total, staff }: { projectId: st
       label={staff ? "Record PO" : "Upload PO"}
       icon={<FileUp {...iconProps} />}
       variant={staff ? "secondary" : "primary"}
-      title={staff ? "Record the dealer's purchase order" : "Upload your purchase order"}
+      title={staff ? "Record the customer's purchase order" : "Upload your purchase order"}
       description={`For the accepted quotation of ${total}. Omsons reviews it before work is scheduled.`}
       confirmLabel={staff ? "Record PO" : "Upload PO"}
       submit={submitPurchaseOrder}
@@ -113,7 +113,7 @@ export function PurchaseOrderDialog({ projectId, total, staff }: { projectId: st
   );
 }
 
-/** Dealers: any of their projects, or none. Staff: fixed to the project they're on. */
+/** Customers: any of their projects, or none. Staff: fixed to the project they're on. */
 export function PaymentDialog({ projectId, projects, staff }: { projectId?: string; projects?: { id: string; label: string }[]; staff: boolean }) {
   const today = todayIst();
   return (
@@ -121,7 +121,7 @@ export function PaymentDialog({ projectId, projects, staff }: { projectId?: stri
       label={staff ? "Record payment" : "Submit payment"}
       icon={<Wallet {...iconProps} />}
       variant={staff ? "secondary" : "primary"}
-      title={staff ? "Record a payment from the dealer" : "Tell Omsons about a payment"}
+      title={staff ? "Record a payment from the customer" : "Tell Omsons about a payment"}
       description={staff
         ? "It waits in the payment review queue; accepting it there credits the ledger."
         : "Omsons checks it against the bank account before crediting your ledger. You can't edit it afterwards; submit a new one to correct it."}

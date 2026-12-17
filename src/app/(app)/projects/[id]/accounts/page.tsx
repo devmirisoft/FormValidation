@@ -8,8 +8,8 @@ import { card, iconProps, sectionHeading, tableHeadCell, textLink } from "@/src/
 import { getCurrentUser } from "@/src/lib/auth";
 import { signedUrl } from "@/src/lib/storage";
 import { formatDate } from "@/src/modules/dashboard/admin/types";
-import { Loading } from "@/src/modules/dealers/components/Loading";
-import { TERMS_LABELS, formatINR } from "@/src/modules/dealers/options";
+import { Loading } from "@/src/modules/customers/components/Loading";
+import { TERMS_LABELS, formatINR } from "@/src/modules/customers/options";
 import { IssueProformaButton, ReviewPurchaseOrder } from "@/src/modules/accounts/components/DocumentActions";
 import { StatusBadge } from "@/src/modules/accounts/components/LedgerTable";
 import { PaymentReview } from "@/src/modules/accounts/components/PaymentReview";
@@ -55,7 +55,7 @@ async function ProjectAccounts({ params }: { params: PageProps<"/projects/[id]/a
         <Fact label="Accepted quotation">{p.accepted ? money(p.accepted.total) : "—"}</Fact>
         <Fact label="Payments accepted">{money(p.paid)}</Fact>
         <Fact label="Payment terms">
-          {p.dealer.paymentTerms === "CREDIT" ? `Credit · ${p.dealer.creditDays} days` : p.dealer.paymentTerms ? TERMS_LABELS[p.dealer.paymentTerms] : "—"}
+          {p.customer.paymentTerms === "CREDIT" ? `Credit · ${p.customer.creditDays} days` : p.customer.paymentTerms ? TERMS_LABELS[p.customer.paymentTerms] : "—"}
         </Fact>
       </section>
 
@@ -138,7 +138,7 @@ async function ProjectAccounts({ params }: { params: PageProps<"/projects/[id]/a
 
       <Panel
         title="Payments"
-        description={staff ? "Accepted payments are credited to the dealer's ledger." : "Payments are credited to your ledger once Omsons confirms them."}
+        description={staff ? "Accepted payments are credited to the customer's ledger." : "Payments are credited to your ledger once Omsons confirms them."}
         action={p.stage !== "CANCELLED" ? <PaymentDialog projectId={p.id} staff={staff} /> : null}
       >
         <Table
@@ -156,13 +156,13 @@ async function ProjectAccounts({ params }: { params: PageProps<"/projects/[id]/a
               <StatusBadge labels={PAYMENT_STATUS} status={x.status} />
               {x.reviewNote && <span className="max-w-xs text-xs whitespace-normal text-slate-500">{x.reviewNote}</span>}
             </span>,
-            ...(staff ? [x.status === "PENDING" ? <PaymentReview key="a" id={x.id} amount={money(x.amount)} dealer={p.dealer.name} /> : null] : []),
+            ...(staff ? [x.status === "PENDING" ? <PaymentReview key="a" id={x.id} amount={money(x.amount)} customer={p.customer.name} /> : null] : []),
           ])}
         />
       </Panel>
 
       <p className="text-sm text-slate-500">
-        <Link href={`/accounts/ledger/${p.dealer.id}`} className={textLink}>{staff ? `${p.dealer.name} ledger` : "Your statement of account"}</Link>
+        <Link href={`/accounts/ledger/${p.customer.id}`} className={textLink}>{staff ? `${p.customer.name} ledger` : "Your statement of account"}</Link>
       </p>
     </div>
   );

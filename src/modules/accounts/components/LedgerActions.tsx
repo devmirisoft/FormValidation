@@ -10,8 +10,8 @@ import { Field, FormDialog } from "./UploadForms";
 
 const values = (fd: FormData) => Object.fromEntries([...fd].map(([k, v]) => [k, typeof v === "string" ? v : ""]));
 
-/** A tax invoice raised in the accounting system: posts a debit due after the dealer's credit days. */
-export function RecordInvoiceDialog({ dealerId, projects }: { dealerId: string; projects: { id: string; number: string }[] }) {
+/** A tax invoice raised in the accounting system: posts a debit due after the customer's credit days. */
+export function RecordInvoiceDialog({ customerId, projects }: { customerId: string; projects: { id: string; number: string }[] }) {
   return (
     <FormDialog
       label="Record tax invoice"
@@ -22,7 +22,7 @@ export function RecordInvoiceDialog({ dealerId, projects }: { dealerId: string; 
       submit={(fd) => recordTaxInvoice(values(fd))}
       fields={(id, error) => (
         <>
-          <input type="hidden" name="dealerId" value={dealerId} />
+          <input type="hidden" name="customerId" value={customerId} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id={id("reference")} name="reference" label="Invoice number" error={error("reference")} maxLength={60} autoComplete="off" />
             <Field id={id("date")} name="date" label="Invoice date" type="date" max={todayIst()} error={error("date")} />
@@ -43,19 +43,19 @@ export function RecordInvoiceDialog({ dealerId, projects }: { dealerId: string; 
   );
 }
 
-/** Admin only: an adjustment, credit note or the dealer's one opening balance, always with a reason. */
-export function AdjustmentDialog({ dealerId, canOpen }: { dealerId: string; canOpen: boolean }) {
+/** Admin only: an adjustment, credit note or the customer's one opening balance, always with a reason. */
+export function AdjustmentDialog({ customerId, canOpen }: { customerId: string; canOpen: boolean }) {
   return (
     <FormDialog
       label="Post adjustment"
       icon={<Scale {...iconProps} />}
       title="Post an adjustment"
-      description="Debit increases what the dealer owes; credit reduces it. Credit notes are always credits. The reason is kept on the ledger."
+      description="Debit increases what the customer owes; credit reduces it. Credit notes are always credits. The reason is kept on the ledger."
       confirmLabel="Post entry"
       submit={(fd) => postAdjustment(values(fd))}
       fields={(id, error) => (
         <>
-          <input type="hidden" name="dealerId" value={dealerId} />
+          <input type="hidden" name="customerId" value={customerId} />
           <div className="grid gap-4 sm:grid-cols-2">
             <FieldRow id={id("type")} label="Type" required error={error("type")}>
               <select {...fieldProps(id("type"), error("type"))} name="type" defaultValue="ADJUSTMENT" className={input}>
@@ -66,8 +66,8 @@ export function AdjustmentDialog({ dealerId, canOpen }: { dealerId: string; canO
             </FieldRow>
             <FieldRow id={id("side")} label="Side" required error={error("side")}>
               <select {...fieldProps(id("side"), error("side"))} name="side" defaultValue="DEBIT" className={input}>
-                <option value="DEBIT">Debit (dealer owes more)</option>
-                <option value="CREDIT">Credit (dealer owes less)</option>
+                <option value="DEBIT">Debit (customer owes more)</option>
+                <option value="CREDIT">Credit (customer owes less)</option>
               </select>
             </FieldRow>
           </div>

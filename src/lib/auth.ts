@@ -13,7 +13,7 @@ declare module "next-auth" {
   interface User {
     role: Role;
     staffLevel: StaffLevel | null;
-    dealerId: string | null;
+    customerId: string | null;
     sessionVersion: number;
   }
   interface Session {
@@ -21,7 +21,7 @@ declare module "next-auth" {
       id: string;
       role: Role;
       staffLevel: StaffLevel | null;
-      dealerId: string | null;
+      customerId: string | null;
       sessionVersion: number;
     } & DefaultSession["user"];
   }
@@ -33,7 +33,7 @@ declare module "@auth/core/jwt" {
     userId?: string;
     role?: Role;
     staffLevel?: StaffLevel | null;
-    dealerId?: string | null;
+    customerId?: string | null;
     sessionVersion?: number;
     /** Last time (ms) the user row was re-checked. */
     checkedAt?: number;
@@ -123,7 +123,7 @@ async function authorize(raw: Partial<Record<string, unknown>>, request: Request
     email: user.email,
     role: user.role,
     staffLevel: user.staffLevel,
-    dealerId: user.dealerId,
+    customerId: user.customerId,
     sessionVersion: user.sessionVersion,
   };
 }
@@ -153,20 +153,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           userId: user.id,
           role: user.role,
           staffLevel: user.staffLevel,
-          dealerId: user.dealerId,
+          customerId: user.customerId,
           sessionVersion: user.sessionVersion,
           checkedAt: Date.now(),
         };
       }
       if (!token.userId) return null;
-      // Sessions minted before the rename lack dealerId, even for internal roles. Reload them
-      // before applying the current permission matrix or dealer scope.
-      if (token.dealerId !== undefined && Date.now() - (token.checkedAt ?? 0) < RECHECK_MS) return token;
+      // Sessions minted before the rename lack customerId, even for internal roles. Reload them
+      // before applying the current permission matrix or customer scope.
+      if (token.customerId !== undefined && Date.now() - (token.checkedAt ?? 0) < RECHECK_MS) return token;
 
       // Deactivation and "log out everywhere" (sessionVersion++) take effect here.
       const current = await db.user.findUnique({
         where: { id: token.userId },
-        select: { status: true, sessionVersion: true, role: true, staffLevel: true, dealerId: true, name: true, email: true },
+        select: { status: true, sessionVersion: true, role: true, staffLevel: true, customerId: true, name: true, email: true },
       });
       if (!current || current.status !== "ACTIVE" || current.sessionVersion !== token.sessionVersion) return null;
       return {
@@ -175,7 +175,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: current.email,
         role: current.role,
         staffLevel: current.staffLevel,
-        dealerId: current.dealerId,
+        customerId: current.customerId,
         checkedAt: Date.now(),
       };
     },
@@ -186,7 +186,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: token.userId,
           role: token.role,
           staffLevel: token.staffLevel ?? null,
-          dealerId: token.dealerId ?? null,
+          customerId: token.customerId ?? null,
           sessionVersion: token.sessionVersion,
         };
       }
