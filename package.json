@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "prisma generate --config prisma7.config.ts && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:e2e": "tsx tests/e2e/run.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

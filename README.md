@@ -47,3 +47,9 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Browser tests
+
+Create a dedicated local PostgreSQL database with a name ending in `_test` and set `DATABASE_URL_TEST` in `.env`. See `.env.example` for the URL format. Install Chromium with `npx playwright-core install chromium-headless-shell`, then run `npm run test:e2e`. Set `E2E_CHROMIUM_PATH` if you use a system Chromium.
+
+Each run starts its own app and applies all migrations and seed fixtures to a fresh schema in the test database. The runner removes that schema and its temporary uploads after the run.
