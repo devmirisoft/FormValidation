@@ -25,6 +25,7 @@ import {
 import { focusRing, iconProps, input } from "@/src/components/ui/styles";
 import { can, canAccess, roleLabel, type AppModule, type Role, type StaffLevel } from "@/src/lib/permissions";
 import { logout } from "@/src/modules/auth/actions";
+import { Breadcrumbs } from "./Breadcrumbs";
 
 export type ShellUser = { name: string; email: string; role: Role; staffLevel: StaffLevel | null };
 
@@ -40,11 +41,6 @@ const NAV: { module: AppModule; href: string; label: string; icon: LucideIcon }[
 ];
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
-const humanize = (segment: string) => {
-  const s = decodeURIComponent(segment).replace(/[-_]/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
-
 export function AppShell({ user, children }: { user: ShellUser; children: ReactNode }) {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false); // mobile overlay
@@ -57,12 +53,6 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [navOpen]);
-
-  const segments = pathname.split("/").filter(Boolean);
-  const crumbs = segments.map((seg, i) => ({
-    href: `/${segments.slice(0, i + 1).join("/")}`,
-    label: i === 0 ? (NAV.find((n) => n.href === `/${seg}`)?.label ?? humanize(seg)) : segments[0] === "fillForm" ? "Draft" : humanize(seg),
-  }));
 
   return (
     <div className="min-h-screen bg-slate-50 print:bg-white">
@@ -131,25 +121,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
             <PanelLeft {...iconProps} />
           </button>
 
-          <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
-            <ol className="flex items-center gap-1.5 truncate text-sm">
-              {crumbs.map((c, i) => {
-                const last = i === crumbs.length - 1;
-                return (
-                  <li key={c.href} className="flex min-w-0 items-center gap-1.5">
-                    {i > 0 && <span className="text-slate-300" aria-hidden>/</span>}
-                    {last ? (
-                      <span aria-current="page" className="truncate font-medium text-slate-900">{c.label}</span>
-                    ) : (
-                      <Link href={c.href} className={`truncate rounded-sm text-slate-500 hover:text-slate-900 ${focusRing}`}>
-                        {c.label}
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
+          <div className="min-w-0 flex-1"><Breadcrumbs key={pathname} pathname={pathname} /></div>
 
           <form action="/projects" role="search" className="relative hidden md:block">
             <label htmlFor="global-search" className="sr-only">Search projects</label>
