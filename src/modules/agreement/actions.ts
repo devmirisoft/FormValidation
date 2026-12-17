@@ -1,0 +1,486 @@
+"use server";
+
+import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import type { z } from "zod";
+import { Prisma } from "@/src/generated/prisma/client";
+import type { AgreementStatus } from "@/src/generated/prisma/enums";
+import { log, requestContext } from "@/src/lib/audit";
+import { getCurrentUser } from "@/src/lib/auth";
+import { db } from "@/src/lib/db";
+import { notify } from "@/src/lib/notify";
+import { can } from "@/src/lib/permissions";
+import {
+  contentIntact,
+  currentTurn,
+  parseSignatureImage,
+  proves,
+  recordSignatureFile,
+  sha256,
+  storeSignatureImage,
+} from "@/src/lib/signatures";
+import type { ActionResult } from "@/src/modules/dealers/actions";
+import { inTx } from "@/src/modules/request-form/signing";
+import { renderAgreementHtml, sanitizeAgreementHtml, unknownFields } from "./html";
+import {
+  defaultSignatories,
+  getAgreementCustomer,
+  getMergeValues,
+  isAgreementAdmin,
+  nextAgreementNumber,
+  readDraftSignatories,
+  toDraftSignatories,
+} from "./queries";
+import {
+  SUPERSEDED_REASON,
+  changeRequestSchema,
+  createSchema,
+  draftSchema,
+  reasonSchema,
+  signSchema,
+  starterBody,
+  type DraftSignatory,
+} from "./schema";
+
+type SessionUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+type Tx = Prisma.TransactionClient;
+type Ctx = { userId: string; ip: string | null; userAgent: string | null };
+type Draft = z.output<typeof draftSchema>;
+
+/** Thrown inside a transaction to roll it back and show the message. */
+class ActionError extends Error {}
+/** The frozen text no longer matches its hash: refuse and alert the admins. */
+class IntegrityError extends Error {}
+
+const NOT_FOUND = "This agreement doesn't exist or isn't available to you.";
+const STALE = "This agreement changed since you opened it. Reload the page to see its current state.";
+const fail = (error: string): ActionResult => ({ ok: false, error });
+
+function fromZod(error: z.ZodError): ActionResult {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) fieldErrors[issue.path.join(".")] ??= issue.message;
+  return { ok: false, error: error.issues[0]?.message ?? "Check the form and try again.", fieldErrors };
+}
+
+/** Void and reject have one field; show the message under it. */
+function reasonError(error: z.ZodError): ActionResult {
+  const message = error.issues[0]?.message ?? "Enter a reason.";
+  return { ok: false, error: message, fieldErrors: { reason: message } };
+}
+
+async function attempt(fn: () => Promise<ActionResult>): Promise<ActionResult> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ActionError) return fail(e.message);
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail(STALE);
+    throw e;
+  }
+}
+
+async function session(): Promise<{ user: SessionUser; ctx: Ctx }> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Not signed in"); // the proxy normally stops this first
+  return { user, ctx: { userId: user.id, ...requestContext(await headers()) } };
+}
+
+function audit(tx: Tx, ctx: Ctx, action: string, agreementId: string, meta: Prisma.InputJsonObject = {}) {
+  return tx.auditLog.create({
+    data: { userId: ctx.userId, action, entity: "Agreement", entityId: agreementId, meta, ip: ctx.ip, userAgent: ctx.userAgent },
+  });
+}
+
+const href = (dealerId: string, id: string) => `/dealers/${dealerId}/agreements/${id}`;
+const refresh = (dealerId: string) => {
+  revalidatePath(`/dealers/${dealerId}`, "layout");
+  revalidatePath("/dashboard");
+};
+
+/** Row lock until the transaction ends, so send, sign, void and approve never interleave. Returns the status. */
+async function lockAgreement(tx: Tx, id: string): Promise<AgreementStatus | null> {
+  const [row] = await tx.$queryRaw<{ status: AgreementStatus }[]>`SELECT status FROM "Agreement" WHERE id = ${id} FOR UPDATE`;
+  return row?.status ?? null;
+}
+
+/** The agreement if `user` can see it (permission + customer scope; customers only once sent), else null. */
+async function findAgreement(user: SessionUser, id: string) {
+  const a = await db.agreement.findUnique({
+    where: { id },
+    include: { dealer: { select: { name: true, assignedStaffId: true, status: true } }, nextVersion: { select: { version: true } } },
+  });
+  if (!a || !(await getAgreementCustomer(user, a.dealerId))) return null;
+  if (user.role === "DEALER" && !a.sentAt) return null;
+  return a;
+}
+type Found = NonNullable<Awaited<ReturnType<typeof findAgreement>>>;
+
+const label = (a: { number: string; version: number; title: string }) => `${a.number} v${a.version} · ${a.title}`;
+const adminIds = async () => (await db.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { id: true } })).map((u) => u.id);
+
+// ─── Create and edit (ADMIN) ─────────────────────────────────────────────────
+
+export async function createAgreement(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const parsed = createSchema.safeParse(raw);
+  if (!parsed.success) return fromZod(parsed.error);
+  const { dealerId, type, title } = parsed.data;
+  const customer = await getAgreementCustomer(user, dealerId);
+  if (!customer) return fail(NOT_FOUND);
+  if (customer.status !== "ACTIVE") return fail("Reactivate this customer before creating an agreement.");
+  const signatories = await defaultSignatories(dealerId, user.id);
+  const id = await inTx(async (tx) => {
+    const number = await nextAgreementNumber(tx);
+    const a = await tx.agreement.create({
+      data: { number, dealerId, type, title, bodyHtml: sanitizeAgreementHtml(starterBody(title)).html, draftSignatories: signatories, createdById: user.id },
+      select: { id: true },
+    });
+    await audit(tx, ctx, "AGREEMENT_CREATED", a.id, { number, version: 1, type, title, dealerId });
+    return a.id;
+  });
+  refresh(dealerId);
+  redirect(`${href(dealerId, id)}/edit`);
+}
+
+/** Saves a draft inside the caller's transaction. Audits before/after only when something changed. */
+async function writeDraft(tx: Tx, ctx: Ctx, d: Draft) {
+  if ((await lockAgreement(tx, d.agreementId)) !== "DRAFT") throw new ActionError("This agreement is no longer a draft, so it can't be edited. Reload to see it.");
+  const before = await tx.agreement.findUniqueOrThrow({
+    where: { id: d.agreementId },
+    select: { type: true, title: true, bodyHtml: true, draftSignatories: true },
+  });
+  const after = { type: d.type, title: d.title, bodyHtml: sanitizeAgreementHtml(d.source).html, draftSignatories: d.signatories };
+  const beforeSigs = readDraftSignatories(before.draftSignatories);
+  const changed =
+    before.type !== after.type || before.title !== after.title || before.bodyHtml !== after.bodyHtml ||
+    JSON.stringify(beforeSigs) !== JSON.stringify(after.draftSignatories);
+  if (changed) {
+    await tx.agreement.update({ where: { id: d.agreementId }, data: after });
+    await audit(tx, ctx, "AGREEMENT_DRAFT_SAVED", d.agreementId, {
+      before: { ...before, draftSignatories: beforeSigs },
+      after,
+    } as Prisma.InputJsonObject);
+  }
+  return { changed, bodyHtml: after.bodyHtml };
+}
+
+export async function saveAgreementDraft(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const parsed = draftSchema.safeParse(raw);
+  if (!parsed.success) return fromZod(parsed.error);
+  const a = await findAgreement(user, parsed.data.agreementId);
+  if (!a) return fail(NOT_FOUND);
+  return attempt(async () => {
+    const { changed } = await inTx((tx) => writeDraft(tx, ctx, parsed.data));
+    if (changed) refresh(a.dealerId);
+    return { ok: true, message: changed ? "Draft saved." : "No changes to save." };
+  });
+}
+
+/** Everything that blocks sending, in the words shown to the admin. */
+async function sendProblems(a: Found, d: Draft): Promise<string[]> {
+  const problems: string[] = [];
+  const body = sanitizeAgreementHtml(d.source).html;
+  if (!body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()) problems.push("Write the agreement text.");
+  const unknown = unknownFields(body);
+  if (unknown.length) problems.push(`Replace the unknown ${unknown.length === 1 ? "field" : "fields"} ${unknown.map((k) => `{{${k}}}`).join(", ")}.`);
+  const s = d.signatories;
+  if (!s.some((x) => x.party === "CUSTOMER")) problems.push("Add a customer signatory.");
+  if (!s.some((x) => x.party === "OMSONS")) problems.push("Add an Omsons signatory.");
+  if (s.some((x) => !x.name)) problems.push("Enter a name for every signatory.");
+  if (s.some((x) => !x.userId)) problems.push("Choose who signs each block. Customer signers need portal access.");
+  const ids = s.flatMap((x) => (x.userId ? [x.userId] : []));
+  if (new Set(ids).size !== ids.length) problems.push("Each person can sign only once.");
+  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, role: true, status: true, dealerId: true, name: true } });
+  for (const x of s) {
+    const u = users.find((y) => y.id === x.userId);
+    if (!x.userId) continue;
+    const fits = x.party === "OMSONS" ? u?.role === "ADMIN" : u?.role === "DEALER" && u.dealerId === a.dealerId;
+    if (!u || !fits) problems.push(`${x.name || "A signatory"} can't sign for ${x.party === "OMSONS" ? "Omsons" : "this customer"}. Choose another signer.`);
+    else if (u.status !== "ACTIVE") problems.push(`${u.name}'s login isn't active yet. They must accept their invite before you send.`);
+  }
+  return problems;
+}
+
+export async function sendAgreement(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const parsed = draftSchema.safeParse(raw);
+  if (!parsed.success) return fromZod(parsed.error);
+  const d = parsed.data;
+  const a = await findAgreement(user, d.agreementId);
+  if (!a) return fail(NOT_FOUND);
+  if (a.status !== "DRAFT") return fail(STALE);
+  if (a.dealer.status !== "ACTIVE") return fail("Reactivate this customer before sending.");
+  const problems = await sendProblems(a, d);
+  if (problems.length) return fail(`Can't send yet. ${problems.join(" ")}`);
+  const sentAt = new Date();
+  const values = await getMergeValues(a.dealerId, { number: a.number, version: a.version, sentAt });
+
+  return attempt(async () => {
+    await inTx(async (tx) => {
+      const { bodyHtml } = await writeDraft(tx, ctx, d);
+      const renderedHtml = renderAgreementHtml(bodyHtml, values, "final").html;
+      const contentHash = sha256(renderedHtml);
+      await tx.agreement.update({ where: { id: a.id }, data: { status: "AWAITING_SIGNATURES", renderedHtml, contentHash, sentAt } });
+      await tx.agreementSignatory.createMany({
+        data: d.signatories.map((s, i) => ({
+          agreementId: a.id, party: s.party, order: i + 1, name: s.name, designation: s.designation, contactId: s.contactId, userId: s.userId!,
+        })),
+      });
+      await audit(tx, ctx, "AGREEMENT_SENT", a.id, { contentHash, signatories: d.signatories.map((s) => ({ party: s.party, name: s.name })) });
+      const title = label({ ...a, title: d.title });
+      await notify(tx, d.signatories.map((s) => s.userId), { title: `Agreement sent for signature: ${title}`, href: href(a.dealerId, a.id) });
+      await notify(tx, [a.dealer.assignedStaffId], { title: `Agreement sent to ${a.dealer.name}: ${title}`, href: href(a.dealerId, a.id) });
+    });
+    refresh(a.dealerId);
+    return { ok: true, message: "Sent for signature. The text is now locked." };
+  });
+}
+
+// ─── Signing (signatories) ───────────────────────────────────────────────────
+
+/** Refuse-and-alert path when the frozen text was changed behind the app's back. */
+async function integrityAlert(a: Found, ctx: Ctx) {
+  await log({ ...ctx, action: "AGREEMENT_INTEGRITY_FAILED", entity: "Agreement", entityId: a.id, meta: { contentHash: a.contentHash } });
+  await notify(db, await adminIds(), {
+    title: `Signing blocked: ${label(a)} was changed after it was sent`,
+    body: "Its text no longer matches what was sent. Void it and send a new version.",
+    href: href(a.dealerId, a.id),
+  });
+  return fail("This agreement can't be signed because its text changed after it was sent. Omsons has been alerted.");
+}
+
+export async function signAgreement(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!can(user, "agreement", "edit")) return fail(NOT_FOUND);
+  const parsed = signSchema.safeParse(raw);
+  if (!parsed.success) return fromZod(parsed.error);
+  const { agreementId, signatoryId, method, image } = parsed.data;
+  const a = await findAgreement(user, agreementId);
+  if (!a) return fail(NOT_FOUND);
+  const signatory = await db.agreementSignatory.findFirst({ where: { id: signatoryId, agreementId } });
+  if (!signatory || !proves({ kind: "SESSION", userId: user.id }, signatory)) return fail("You aren't the signer of this block.");
+  if (a.status !== "AWAITING_SIGNATURES") return fail(STALE);
+  if (!contentIntact(a.renderedHtml, a.contentHash)) return integrityAlert(a, ctx);
+  const img = parseSignatureImage(image);
+  if (!img.ok) return fail(img.error);
+  // ponytail: a rollback below leaves an orphan image in storage; sweep unreferenced keys if it matters.
+  const key = await storeSignatureImage(img.bytes);
+
+  try {
+    return await attempt(async () => {
+      const completed = await inTx(async (tx) => {
+        if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") throw new ActionError(STALE);
+        const fresh = await tx.agreement.findUniqueOrThrow({ where: { id: a.id }, select: { renderedHtml: true, contentHash: true } });
+        if (!contentIntact(fresh.renderedHtml, fresh.contentHash)) throw new IntegrityError();
+        const rows = await tx.agreementSignatory.findMany({ where: { agreementId: a.id } });
+        const turn = currentTurn(rows);
+        if (signatory.signedAt || rows.find((r) => r.id === signatoryId)?.signedAt) throw new ActionError("You've already signed this agreement.");
+        if (turn?.id !== signatoryId) throw new ActionError("It isn't your turn to sign yet. You'll be notified when it is.");
+
+        const file = await recordSignatureFile(tx, key, img.bytes.byteLength, user.id, method);
+        const signedAt = new Date();
+        await tx.agreementSignatory.update({
+          where: { id: signatoryId },
+          data: { method, signatureFileId: file.id, signedAt, signedIp: ctx.ip, signedUserAgent: ctx.userAgent },
+        });
+        await audit(tx, ctx, "AGREEMENT_SIGNED", a.id, { signatoryId, party: turn.party, name: turn.name, method, contentHash: fresh.contentHash });
+
+        const link = href(a.dealerId, a.id);
+        const next = currentTurn(rows.map((r) => (r.id === signatoryId ? { ...r, signedAt } : r)));
+        if (turn.party === "CUSTOMER") {
+          await notify(tx, [a.dealer.assignedStaffId], { title: `${turn.name} (${a.dealer.name}) signed ${label(a)}`, href: link });
+        }
+        if (next) {
+          await notify(tx, [next.userId], { title: `Your turn to sign: ${label(a)}`, href: link });
+          return false;
+        }
+        await tx.agreement.update({ where: { id: a.id }, data: { status: "SIGNED", completedAt: signedAt } });
+        await audit(tx, ctx, "AGREEMENT_COMPLETED", a.id);
+        if (a.type === "NDA") {
+          await tx.dealerDocument.create({
+            data: { dealerId: a.dealerId, type: "NDA", title: `${a.title} (${a.number} v${a.version})`, agreementId: a.id, signedOn: signedAt, uploadedById: user.id },
+          });
+        }
+        await notify(tx, [a.dealer.assignedStaffId, ...rows.map((r) => r.userId)], { title: `Agreement signed by everyone: ${label(a)}`, href: link });
+        return true;
+      });
+      refresh(a.dealerId);
+      return { ok: true, message: completed ? "Signed. Everyone has signed, so the agreement is complete." : "Signed. The next signer has been notified." };
+    });
+  } catch (e) {
+    if (e instanceof IntegrityError) return integrityAlert(a, ctx);
+    throw e;
+  }
+}
+
+// ─── Change requests (CUSTOMER → ADMIN) ──────────────────────────────────────
+
+export async function requestAgreementChange(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (user.role !== "DEALER" || !can(user, "agreement", "create")) return fail("Only customers request changes. Edit the draft instead.");
+  const parsed = changeRequestSchema.safeParse(raw);
+  if (!parsed.success) return fromZod(parsed.error);
+  const { agreementId, comment, quotedText } = parsed.data;
+  const a = await findAgreement(user, agreementId);
+  if (!a) return fail(NOT_FOUND);
+  return attempt(async () => {
+    await inTx(async (tx) => {
+      if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") throw new ActionError("Changes can only be requested while the agreement is waiting for signatures.");
+      const signed = await tx.agreementSignatory.count({ where: { agreementId: a.id, userId: user.id, signedAt: { not: null } } });
+      if (signed) throw new ActionError("You've already signed this agreement, so you can't request changes to it.");
+      const cr = await tx.agreementChangeRequest.create({ data: { agreementId: a.id, requestedById: user.id, comment, quotedText }, select: { id: true } });
+      await audit(tx, ctx, "AGREEMENT_CHANGE_REQUESTED", a.id, { changeRequestId: cr.id, comment, quotedText });
+      await notify(tx, [a.dealer.assignedStaffId, ...(await adminIds())], {
+        title: `${a.dealer.name} requested changes to ${label(a)}`,
+        body: comment.slice(0, 200),
+        href: `${href(a.dealerId, a.id)}/change-requests`,
+      });
+    });
+    refresh(a.dealerId);
+    return { ok: true, message: "Change request sent. Omsons will review it and let you know." };
+  });
+}
+
+async function findChangeRequest(user: SessionUser, id: string) {
+  if (!isAgreementAdmin(user) || !can(user, "agreement", "approve")) return null;
+  const cr = await db.agreementChangeRequest.findUnique({ where: { id }, select: { id: true, agreementId: true, requestedById: true } });
+  const a = cr && (await findAgreement(user, cr.agreementId));
+  return cr && a ? { cr, a } : null;
+}
+
+/** Rejects the other pending requests on an agreement that was just superseded or voided. */
+async function closeOpenRequests(tx: Tx, ctx: Ctx, a: Found, note: string) {
+  const open = await tx.agreementChangeRequest.findMany({ where: { agreementId: a.id, status: "PENDING" }, select: { id: true, requestedById: true } });
+  if (!open.length) return;
+  await tx.agreementChangeRequest.updateMany({
+    where: { id: { in: open.map((o) => o.id) } },
+    data: { status: "REJECTED", reviewNote: note, reviewedById: ctx.userId, reviewedAt: new Date() },
+  });
+  await notify(tx, open.map((o) => o.requestedById), { title: `Change request closed: ${label(a)}`, body: note, href: `${href(a.dealerId, a.id)}/change-requests` });
+}
+
+/** New DRAFT version copying body + signatories; `from` must be locked by the caller. */
+async function createVersion(tx: Tx, ctx: Ctx, from: Found) {
+  const rows = await tx.agreementSignatory.findMany({ where: { agreementId: from.id }, orderBy: { order: "asc" } });
+  const signatories: DraftSignatory[] = rows.length ? toDraftSignatories(rows) : readDraftSignatories(from.draftSignatories);
+  const { _max } = await tx.agreement.aggregate({ where: { number: from.number }, _max: { version: true } });
+  const version = (_max.version ?? from.version) + 1;
+  const next = await tx.agreement.create({
+    data: {
+      number: from.number, version, previousVersionId: from.id, dealerId: from.dealerId, type: from.type, title: from.title,
+      bodyHtml: from.bodyHtml, draftSignatories: signatories, createdById: ctx.userId,
+    },
+    select: { id: true },
+  });
+  await audit(tx, ctx, "AGREEMENT_VERSION_CREATED", next.id, { number: from.number, version, previousVersionId: from.id });
+  return { id: next.id, version };
+}
+
+export async function approveChangeRequest(id: string): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  const found = await findChangeRequest(user, id);
+  if (!found) return fail(NOT_FOUND);
+  const { cr, a } = found;
+  let nextId = null as string | null; // set inside the transaction callback
+  const result = await attempt(async () => {
+    const next = await inTx(async (tx) => {
+      if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") throw new ActionError("This agreement is already signed or void, so the request can only be rejected.");
+      const claimed = await tx.agreementChangeRequest.updateMany({ where: { id: cr.id, status: "PENDING" }, data: { status: "APPROVED" } });
+      if (!claimed.count) throw new ActionError("This request was already reviewed.");
+      const next = await createVersion(tx, ctx, a);
+      const now = new Date();
+      await tx.agreement.update({ where: { id: a.id }, data: { status: "VOID", voidReason: SUPERSEDED_REASON, voidedById: user.id, voidedAt: now } });
+      await tx.agreementChangeRequest.update({ where: { id: cr.id }, data: { reviewedById: user.id, reviewedAt: now, resultingAgreementId: next.id } });
+      await audit(tx, ctx, "AGREEMENT_CHANGE_APPROVED", a.id, { changeRequestId: cr.id, newVersionId: next.id, newVersion: next.version });
+      await audit(tx, ctx, "AGREEMENT_VOIDED", a.id, { reason: SUPERSEDED_REASON });
+      await closeOpenRequests(tx, ctx, a, "Another change request was approved, so this version was replaced.");
+      await notify(tx, [cr.requestedById, a.dealer.assignedStaffId], {
+        title: `Change request approved: ${label(a)}`,
+        body: `Omsons is preparing version ${next.version}. You'll be asked to sign it once it's ready.`,
+        href: `${href(a.dealerId, a.id)}/change-requests`,
+      });
+      return next;
+    });
+    refresh(a.dealerId);
+    nextId = next.id;
+    return { ok: true, message: `Approved. Version ${next.version} is ready to edit.` };
+  });
+  if (nextId) redirect(`${href(a.dealerId, nextId)}/edit`);
+  return result;
+}
+
+export async function rejectChangeRequest(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  const parsed = reasonSchema.safeParse(raw);
+  if (!parsed.success) return reasonError(parsed.error);
+  const found = await findChangeRequest(user, parsed.data.id);
+  if (!found) return fail(NOT_FOUND);
+  const { cr, a } = found;
+  return attempt(async () => {
+    await inTx(async (tx) => {
+      const note = parsed.data.reason;
+      const done = await tx.agreementChangeRequest.updateMany({
+        where: { id: cr.id, status: "PENDING" },
+        data: { status: "REJECTED", reviewNote: note, reviewedById: user.id, reviewedAt: new Date() },
+      });
+      if (!done.count) throw new ActionError("This request was already reviewed.");
+      await audit(tx, ctx, "AGREEMENT_CHANGE_REJECTED", a.id, { changeRequestId: cr.id, note });
+      await notify(tx, [cr.requestedById, a.dealer.assignedStaffId], { title: `Change request rejected: ${label(a)}`, body: note, href: `${href(a.dealerId, a.id)}/change-requests` });
+    });
+    refresh(a.dealerId);
+    return { ok: true, message: "Request rejected. The customer has been notified." };
+  });
+}
+
+// ─── Void and new version (ADMIN) ────────────────────────────────────────────
+
+export async function voidAgreement(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const parsed = reasonSchema.safeParse(raw);
+  if (!parsed.success) return reasonError(parsed.error);
+  const a = await findAgreement(user, parsed.data.id);
+  if (!a) return fail(NOT_FOUND);
+  const reason = parsed.data.reason;
+  return attempt(async () => {
+    await inTx(async (tx) => {
+      const status = await lockAgreement(tx, a.id);
+      if (status === "SIGNED") throw new ActionError("A signed agreement can't be voided. Create a new version instead.");
+      if (status === "VOID") throw new ActionError("This agreement is already void.");
+      await tx.agreement.update({ where: { id: a.id }, data: { status: "VOID", voidReason: reason, voidedById: user.id, voidedAt: new Date() } });
+      await audit(tx, ctx, "AGREEMENT_VOIDED", a.id, { reason });
+      await closeOpenRequests(tx, ctx, a, "The agreement was voided.");
+      if (a.sentAt) {
+        const signers = await tx.agreementSignatory.findMany({ where: { agreementId: a.id }, select: { userId: true } });
+        await notify(tx, [a.dealer.assignedStaffId, ...signers.map((s) => s.userId)], { title: `Agreement voided: ${label(a)}`, body: reason, href: href(a.dealerId, a.id) });
+      }
+    });
+    refresh(a.dealerId);
+    return { ok: true, message: "Agreement voided." };
+  });
+}
+
+export async function createNewVersion(agreementId: string): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const a = await findAgreement(user, agreementId);
+  if (!a) return fail(NOT_FOUND);
+  if (a.nextVersion) return fail(`Version ${a.nextVersion.version} already replaces this one. Open it instead.`);
+  let nextId = null as string | null; // set inside the transaction callback
+  const result = await attempt(async () => {
+    const next = await inTx(async (tx) => {
+      const status = await lockAgreement(tx, a.id);
+      if (status !== "VOID" && status !== "SIGNED") throw new ActionError("Only a signed or void agreement gets a new version. Edit or void this one instead.");
+      return createVersion(tx, ctx, a);
+    });
+    refresh(a.dealerId);
+    nextId = next.id;
+    return { ok: true, message: `Version ${next.version} created.` };
+  });
+  if (nextId) redirect(`${href(a.dealerId, nextId)}/edit`);
+  return result;
+}

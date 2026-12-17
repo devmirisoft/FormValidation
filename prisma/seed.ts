@@ -10,6 +10,8 @@ import { nextProjectNumber } from "../src/modules/request-form/numbering";
 import { SCHEMA_VERSION } from "../src/modules/request-form/options";
 import { draftSchema, submitSchema, type RequestDraft } from "../src/modules/request-form/schema";
 import { createSignatories, inTx } from "../src/modules/request-form/signing";
+import { sanitizeAgreementHtml } from "../src/modules/agreement/html";
+import { defaultSignatories, nextAgreementNumber } from "../src/modules/agreement/queries";
 
 const validateUser = userSchema(findManager);
 
@@ -413,12 +415,47 @@ async function seedTestDealers(adminId: string) {
   for (const email of added) console.log(`  ${email}: test dealer created`);
 }
 
+/** Development only: one DRAFT NDA for Sabarmati, using every kind of merge field, unless it already has an agreement. */
+async function seedAgreement(adminId: string) {
+  const dealer = await db.dealer.findFirst({ where: { name: "Sabarmati Lifesciences Pvt. Ltd." }, select: { id: true, _count: { select: { agreements: true } } } });
+  if (!dealer || dealer._count.agreements) return;
+  const signatories = await defaultSignatories(dealer.id, adminId);
+  const body = `<h1>Mutual non-disclosure agreement</h1>
+<p>This agreement is made on {{agreement.date}} between {{company.legalName}}, {{company.address}} (GSTIN {{company.gstin}}) ("Omsons"),
+and {{customer.name}} ({{customer.code}}), {{customer.address}}, {{customer.city}}, {{customer.state}} {{customer.postalCode}}, {{customer.country}} ("the Customer").</p>
+<h2>1. Confidential information</h2>
+<p>Each party will keep the other's confidential information, including validation protocols, test data and drug product details, <strong>strictly confidential</strong> and use it only for filter validation services.</p>
+<h2>2. Term</h2>
+<p>This agreement stays in force for three (3) years from the date above.</p>
+<div class="page-break"></div>
+<h2>3. Contacts</h2>
+<table>
+  <thead><tr><th>Party</th><th>Contact</th><th>Designation</th></tr></thead>
+  <tbody>
+    <tr><td>Customer</td><td>{{customer.contact.name}}</td><td>{{customer.contact.designation}}</td></tr>
+    <tr><td>Omsons</td><td>{{customer.assignedStaff.name}}</td><td>Account manager</td></tr>
+  </tbody>
+</table>
+<p style="text-align: right">{{agreement.number}} · version {{agreement.version}}</p>
+`;
+  const number = await db.$transaction(async (tx) => {
+    const number = await nextAgreementNumber(tx);
+    const a = await tx.agreement.create({
+      data: { number, dealerId: dealer.id, type: "NDA", title: "Mutual NDA", bodyHtml: sanitizeAgreementHtml(body).html, draftSignatories: signatories, createdById: adminId },
+    });
+    await tx.auditLog.create({ data: { userId: adminId, action: "AGREEMENT_CREATED", entity: "Agreement", entityId: a.id, meta: { number, source: "seed" } } });
+    return number;
+  });
+  console.log(`  ${number} Mutual NDA (draft) for Sabarmati: created`);
+}
+
 async function main() {
   const adminId = await seedAdmin();
   if (process.env.NODE_ENV === "production") return;
   await seedDevUsers(adminId);
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") await seedTestDealers(adminId);
   if (process.env.DEV_USER_PASSWORD) await seedProjects();
+  await seedAgreement(adminId);
 }
 
 main()

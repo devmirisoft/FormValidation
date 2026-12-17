@@ -31,7 +31,7 @@ export default function Page(props: PageProps<"/dealers">) {
 }
 
 /** Filter fields shown as columns; `q` (global search) covers GSTIN/PAN, which aren't columns. */
-const FILTER_KEYS = ["q", "code", "name", "type", "place", "staff", "terms", "status"] as const;
+const FILTER_KEYS = ["q", "code", "name", "type", "place", "staff", "terms", "status", "agreements"] as const;
 
 async function DealersPage({ searchParams }: { searchParams: PageProps<"/dealers">["searchParams"] }) {
   const user = await getCurrentUser();
@@ -46,6 +46,7 @@ async function DealersPage({ searchParams }: { searchParams: PageProps<"/dealers
   const [{ rows, total }, staff] = await Promise.all([listDealers(user, filters), listFilterStaff(user)]);
   const canCreate = can(user, "dealerMaster", "create");
   const money = canSeeMoney(user.role);
+  const agreements = can(user, "agreement", "view"); // never the QC Head
   const filtered = FILTER_KEYS.some((k) => filters[k] !== "");
   const hrefFor = (page: number) => `/dealers?${query(filters, { page })}`;
   // A page past the end (old link, fewer results) goes to the last page instead of a misleading empty state.
@@ -63,6 +64,14 @@ async function DealersPage({ searchParams }: { searchParams: PageProps<"/dealers
     },
     terms: { name: "terms", label: "Payment terms", options: PAYMENT_TERMS.map((t) => ({ value: t, label: TERMS_LABELS[t] })) },
     status: { name: "status", label: "Status", options: (["ACTIVE", "INACTIVE"] as const).map((s) => ({ value: s, label: STATUS_LABELS[s] })) },
+    agreements: {
+      name: "agreements",
+      label: "Agreements",
+      options: [
+        { value: "awaiting", label: "Awaiting signature" },
+        { value: "changes", label: "Change requested" },
+      ],
+    },
   };
   // Title click cycles asc → desc → none (ui_design.md §5).
   const sort = (key: SortKey) => {
@@ -98,8 +107,16 @@ async function DealersPage({ searchParams }: { searchParams: PageProps<"/dealers
           caption="Dealers"
           toolbar={
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <GlobalSearch name="q" label="Search dealers" placeholder="Search name, code, GSTIN or PAN" />
-              <FilterActions defs={Object.values(defs).filter((d) => money || d.name !== "terms")} />
+              <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+                <GlobalSearch name="q" label="Search dealers" placeholder="Search name, code, GSTIN or PAN" />
+                {/* Not a column, so its control sits by the search (dashboard links land here). */}
+                {agreements && (
+                  <div className="hidden w-48 md:block">
+                    <FilterCell def={defs.agreements} />
+                  </div>
+                )}
+              </div>
+              <FilterActions defs={Object.values(defs).filter((d) => (money || d.name !== "terms") && (agreements || d.name !== "agreements"))} />
             </div>
           }
           rows={rows}

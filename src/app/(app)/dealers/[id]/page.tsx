@@ -1,17 +1,20 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
-import { Clock, FileSignature, FolderKanban, UserRound } from "lucide-react";
+import { Clock, FilePlus, FolderKanban, UserRound } from "lucide-react";
 import { Badge } from "@/src/components/ui/Badge";
+import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
 import { EmptyState } from "@/src/components/ui/EmptyState";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
-import { card, focusRing, sectionHeading } from "@/src/components/ui/styles";
+import { card, focusRing, iconProps, sectionHeading } from "@/src/components/ui/styles";
 import type { UserStatus } from "@/src/generated/prisma/enums";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { can, canSeeMoney } from "@/src/lib/permissions";
 import { signedUrl } from "@/src/lib/storage";
+import { AgreementList, parseAgreementFilters } from "@/src/modules/agreement/components/AgreementList";
+import { isAgreementAdmin } from "@/src/modules/agreement/queries";
 import { ActivityList } from "@/src/modules/dealers/components/ActivityList";
 import { PortalAccessButtons } from "@/src/modules/dealers/components/ActionButtons";
 import { ChangeRequestDialog, type ChangeField } from "@/src/modules/dealers/components/ChangeRequestDialog";
@@ -44,7 +47,7 @@ const TABS = [
   { key: "contacts", label: "Contacts" },
   { key: "terms", label: "Business terms" },
   { key: "documents", label: "Documents" },
-  { key: "agreement", label: "Agreement" },
+  { key: "agreements", label: "Agreements" },
   { key: "projects", label: "Projects" },
   { key: "activity", label: "Activity" },
 ] as const;
@@ -78,15 +81,29 @@ async function DealerPage({
   const hide: Partial<Record<TabKey, boolean>> = {
     activity: isDealer, // audit trail is internal
     terms: !dealer.terms, // money: not for the QC Head
+    agreements: !can(user, "agreement", "view"), // QC Head: no tab at all
   };
   const tabs = TABS.filter((t) => !hide[t.key]);
-  const requested = (await searchParams).tab;
+  const sp = await searchParams;
+  // Old links used ?tab=agreement.
+  const requested = sp.tab === "agreement" ? "agreements" : sp.tab;
   const tab: TabKey = tabs.find((t) => t.key === requested)?.key ?? "overview";
   const canEdit = can(user, "dealerMaster", "edit");
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <DealerHeader dealer={dealer} canEdit={canEdit} />
+      <DealerHeader
+        dealer={dealer}
+        canEdit={canEdit}
+        actions={
+          isAgreementAdmin(user) && dealer.status === "ACTIVE" ? (
+            <Link href={`/dealers/${id}/agreements/new`} className={buttonClass("secondary")}>
+              <FilePlus {...iconProps} />
+              New agreement
+            </Link>
+          ) : undefined
+        }
+      />
 
       <nav aria-label="Dealer sections" className="mb-6 overflow-x-auto border-b border-slate-200">
         <ul className="flex gap-6">
@@ -110,8 +127,8 @@ async function DealerPage({
         {tab === "overview" && <Overview dealer={dealer} user={user} />}
         {tab === "contacts" && <Contacts dealer={dealer} user={user} canEdit={canEdit} />}
         {tab === "terms" && dealer.terms && <Terms terms={dealer.terms} />}
-        {tab === "documents" && <Documents dealer={dealer} canEdit={canEdit} />}
-        {tab === "agreement" && <ComingSoon icon={FileSignature} what="Agreements" />}
+        {tab === "documents" && <Documents dealer={dealer} canEdit={canEdit} agreements={can(user, "agreement", "view")} />}
+        {tab === "agreements" && <AgreementList user={user} dealerId={dealer.id} filters={parseAgreementFilters(sp)} />}
         {tab === "projects" && <ComingSoon icon={FolderKanban} what="Projects for this dealer" />}
         {tab === "activity" && <ActivityTab dealerId={dealer.id} money={canSeeMoney(user.role)} />}
       </Suspense>
@@ -372,23 +389,31 @@ function Terms({ terms: c }: { terms: NonNullable<DealerDetail["terms"]> }) {
   );
 }
 
-async function Documents({ dealer, canEdit }: { dealer: DealerDetail; canEdit: boolean }) {
+/** `agreements`: may open agreements. NDAs signed in the app link to their print page, so others (QC Head) don't get them. */
+async function Documents({ dealer, canEdit, agreements }: { dealer: DealerDetail; canEdit: boolean; agreements: boolean }) {
   const docs = await getDealerDocuments(dealer.id);
   return (
     <DocumentsList
       dealerId={dealer.id}
       canUpload={canEdit}
-      docs={docs.map((d) => ({
-        id: d.id,
-        title: d.title,
-        type: d.type,
-        signedOn: d.signedOn,
-        validUntil: d.validUntil,
-        uploadedBy: d.uploadedBy.name,
-        createdAt: d.createdAt,
-        fileName: d.file.originalName,
-        href: signedUrl(d.file.id),
-      }))}
+      docs={docs.flatMap((d) => {
+        const link = d.file
+          ? { fileName: d.file.originalName, href: signedUrl(d.file.id) }
+          : d.agreementId && agreements
+            ? { fileName: "Signed in the portal", href: `/dealers/${dealer.id}/agreements/${d.agreementId}/print` }
+            : null;
+        if (!link) return [];
+        return [{
+          id: d.id,
+          title: d.title,
+          type: d.type,
+          signedOn: d.signedOn,
+          validUntil: d.validUntil,
+          uploadedBy: d.uploadedBy.name,
+          createdAt: d.createdAt,
+          ...link,
+        }];
+      })}
     />
   );
 }

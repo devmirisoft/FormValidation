@@ -34,7 +34,7 @@ export type DateRange = {
 };
 
 export type ActionItem = {
-  key: "edits" | "payments" | "stuck" | "drugRejected" | "invited";
+  key: "edits" | "payments" | "stuck" | "drugRejected" | "invited" | "agreementsAwaiting" | "agreementChanges" | "agreementsToSign";
   label: string;
   count: number;
   href: string;

@@ -1,0 +1,44 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound, redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { InlineMessage } from "@/src/components/ui/InlineMessage";
+import { iconProps, pageSubtitle, pageTitle, textLink } from "@/src/components/ui/styles";
+import { getCurrentUser } from "@/src/lib/auth";
+import { NewAgreementForm } from "@/src/modules/agreement/components/AgreementForm";
+import { getAgreementCustomer, isAgreementAdmin } from "@/src/modules/agreement/queries";
+import { PageLoading } from "@/src/modules/dealers/components/Loading";
+
+type Props = PageProps<"/dealers/[id]/agreements/new">;
+
+export default function Page(props: Props) {
+  return (
+    <Suspense fallback={<PageLoading label="Loading…" />}>
+      <NewAgreement params={props.params} />
+    </Suspense>
+  );
+}
+
+async function NewAgreement({ params }: Pick<Props, "params">) {
+  const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?callbackUrl=/dealers/${id}/agreements/new`);
+  const customer = isAgreementAdmin(user) ? await getAgreementCustomer(user, id) : null;
+  if (!customer) notFound();
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <Link href={`/dealers/${id}?tab=agreements`} className={`${textLink} inline-flex items-center gap-1.5 text-sm`}>
+        <ArrowLeft {...iconProps} /> {customer.name}
+      </Link>
+      <header className="mt-4 mb-8">
+        <h1 className={pageTitle}>New agreement</h1>
+        <p className={`${pageSubtitle} mt-1`}>Choose the type and title. You&apos;ll write the text and pick signatories next.</p>
+      </header>
+      {customer.status === "ACTIVE" ? (
+        <NewAgreementForm dealerId={id} />
+      ) : (
+        <InlineMessage tone="warning">This customer is inactive. Reactivate it before creating an agreement.</InlineMessage>
+      )}
+    </div>
+  );
+}

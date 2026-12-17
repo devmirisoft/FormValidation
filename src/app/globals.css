@@ -42,6 +42,84 @@ body {
   @apply bg-slate-50 text-slate-900 print:bg-white;
 }
 
+/* Agreement text (modules/agreement): allowlisted HTML, styled here because preflight resets these tags. */
+.agreement-doc {
+  @apply text-sm leading-relaxed break-words text-slate-800;
+}
+.agreement-doc h1 {
+  @apply mb-4 text-xl font-semibold tracking-tight text-slate-900;
+}
+.agreement-doc h2 {
+  @apply mt-6 mb-2 text-base font-semibold text-slate-900;
+}
+.agreement-doc h3 {
+  @apply mt-4 mb-2 text-sm font-semibold text-slate-900;
+}
+.agreement-doc p,
+.agreement-doc ul,
+.agreement-doc ol,
+.agreement-doc table,
+.agreement-doc blockquote {
+  @apply mb-3;
+}
+.agreement-doc ul {
+  @apply list-disc pl-6;
+}
+.agreement-doc ol {
+  @apply list-decimal pl-6;
+}
+.agreement-doc li {
+  @apply mb-1;
+}
+.agreement-doc strong {
+  @apply font-semibold;
+}
+.agreement-doc u {
+  @apply underline;
+}
+.agreement-doc s {
+  @apply line-through;
+}
+.agreement-doc a {
+  @apply text-brand-600 underline;
+}
+.agreement-doc table {
+  @apply w-full border-collapse;
+}
+.agreement-doc th,
+.agreement-doc td {
+  @apply border border-slate-300 px-2 py-1 text-left align-top;
+}
+.agreement-doc th {
+  @apply bg-slate-50 font-medium;
+}
+.agreement-doc hr {
+  @apply my-4 border-slate-300;
+}
+.agreement-doc blockquote {
+  @apply border-l-2 border-slate-300 pl-4 text-slate-600;
+}
+/* Page break: a dashed rule on screen, a real break on paper. */
+.agreement-doc .page-break {
+  @apply my-6 border-t border-dashed border-slate-300;
+  break-after: page;
+}
+@media print {
+  .agreement-doc .page-break {
+    @apply m-0 border-0;
+  }
+}
+/* Editor preview only: an unknown or empty merge field, with a warning icon (lucide triangle-alert as a mask). */
+.agreement-doc .merge-missing {
+  @apply inline-flex items-center gap-1 rounded-sm bg-warning-bg px-1 text-xs font-medium text-warning;
+}
+.agreement-doc .merge-missing::before {
+  content: "";
+  @apply h-3 w-3 shrink-0 bg-current;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

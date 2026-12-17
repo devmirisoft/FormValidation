@@ -162,6 +162,7 @@ model Dealer {
   purchaseOrders    PurchaseOrder[]
   payments          PaymentSubmission[]
   ledgerEntries     LedgerEntry[]
+  agreements        Agreement[]
 
   @@index([assignedStaffId])
   @@index([status])
@@ -207,6 +208,7 @@ model UploadedFile {
   uploadedBy            User                @relation(fields: [uploadedById], references: [id])
   createdAt             DateTime            @default(now())
   dealerDocs            DealerDocument[]
+  agreementSignature    AgreementSignatory?
   /// Set for attachments of a request form; a draft may only reference its own request's files.
   requestFormId         String?
   /// Request attachment field, including files staged before the first save.
@@ -219,18 +221,21 @@ model UploadedFile {
 }
 
 model DealerDocument {
-  id           String               @id @default(cuid())
-  dealerId   String
-  dealer     Dealer             @relation(fields: [dealerId], references: [id])
+  id           String             @id @default(cuid())
+  dealerId     String
+  dealer       Dealer             @relation(fields: [dealerId], references: [id])
   type         DealerDocumentType
   title        String
-  fileId       String
-  file         UploadedFile         @relation(fields: [fileId], references: [id])
-  signedOn     DateTime?            @db.Date
-  validUntil   DateTime?            @db.Date
+  /// Exactly one of fileId (an upload) and agreementId (an agreement signed in the app) is set (DB check).
+  fileId       String?
+  file         UploadedFile?      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  agreementId  String?            @unique
+  agreement    Agreement?         @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  signedOn     DateTime?          @db.Date
+  validUntil   DateTime?          @db.Date
   uploadedById String
-  uploadedBy   User                 @relation(fields: [uploadedById], references: [id])
-  createdAt    DateTime             @default(now())
+  uploadedBy   User               @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime           @default(now())
 
   @@index([dealerId])
 }
@@ -347,6 +352,11 @@ model User {
   submittedPayments       PaymentSubmission[]      @relation("PaymentSubmittedBy")
   reviewedPayments        PaymentSubmission[]      @relation("PaymentReviewedBy")
   ledgerEntries           LedgerEntry[]
+  createdAgreements       Agreement[]              @relation("AgreementCreatedBy")
+  voidedAgreements        Agreement[]              @relation("AgreementVoidedBy")
+  agreementSignatures     AgreementSignatory[]
+  agreementChangeRequests AgreementChangeRequest[] @relation("AgreementChangeRequestedBy")
+  agreementChangeReviews  AgreementChangeRequest[] @relation("AgreementChangeReviewedBy")
 
   @@index([dealerId])
   @@index([reportsToId])
@@ -831,4 +841,122 @@ model LedgerEntry {
 
   @@index([dealerId, date])
   @@index([projectId])
+}
+
+// ─── Agreements (Customer Master) ────────────────────────────────────────────
+// Nothing here is ever deleted (DB trigger). A draft is editable; once sent the text is frozen in renderedHtml
+// and a correction is Void + a new version. Signing logic lives in lib/signatures.ts.
+
+enum AgreementType {
+  NDA
+  SERVICE_AGREEMENT
+  OTHER
+}
+
+enum AgreementStatus {
+  DRAFT
+  AWAITING_SIGNATURES
+  SIGNED
+  VOID
+}
+
+enum SignatoryParty {
+  OMSONS
+  CUSTOMER
+}
+
+enum SignatureMethod {
+  DRAWN
+  TYPED
+}
+
+/// One version of an agreement. Versions share `number` (AGR-0001) and chain by previousVersionId.
+model Agreement {
+  id                String                   @id @default(cuid())
+  /// AGR-0001 (DocumentCounter series "AGR"), shared by every version.
+  number            String
+  version           Int                      @default(1)
+  /// The version this one replaces; each version is replaced at most once.
+  previousVersionId String?                  @unique
+  previousVersion   Agreement?               @relation("AgreementVersions", fields: [previousVersionId], references: [id])
+  nextVersion       Agreement?               @relation("AgreementVersions")
+  dealerId          String
+  dealer            Dealer                   @relation(fields: [dealerId], references: [id])
+  type              AgreementType
+  title             String
+  status            AgreementStatus          @default(DRAFT)
+  /// Sanitised source with {{fields}} (modules/agreement/html.ts).
+  bodyHtml          String
+  /// Drafts only: [{ party, name, designation, contactId, userId }] in signing order. Becomes AgreementSignatory rows at send.
+  draftSignatories  Json                     @default("[]")
+  /// Fields resolved and frozen at send.
+  renderedHtml      String?
+  /// SHA-256 (hex) of renderedHtml, set at send and re-checked before every signature.
+  contentHash       String?
+  sentAt            DateTime?
+  completedAt       DateTime?
+  voidReason        String?
+  voidedById        String?
+  voidedBy          User?                    @relation("AgreementVoidedBy", fields: [voidedById], references: [id])
+  voidedAt          DateTime?
+  createdById       String
+  createdBy         User                     @relation("AgreementCreatedBy", fields: [createdById], references: [id])
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  signatories       AgreementSignatory[]
+  changeRequests    AgreementChangeRequest[] @relation("ChangeRequestAgreement")
+  resultOf          AgreementChangeRequest?  @relation("ChangeRequestResult")
+  document          DealerDocument?
+
+  @@unique([number, version])
+  @@index([dealerId, status])
+  @@index([status])
+}
+
+/// A signer of a sent agreement. Customer signatories sign first (by order), then Omsons.
+model AgreementSignatory {
+  id              String           @id @default(cuid())
+  agreementId     String
+  agreement       Agreement        @relation(fields: [agreementId], references: [id])
+  party           SignatoryParty
+  order           Int
+  name            String
+  designation     String
+  contactId       String?
+  /// The only user who may sign this block.
+  userId          String
+  user            User             @relation(fields: [userId], references: [id])
+  method          SignatureMethod?
+  /// Trimmed PNG in storage (lib/storage.ts); never base64 in the DB.
+  signatureFileId String?          @unique
+  signatureFile   UploadedFile?    @relation(fields: [signatureFileId], references: [id])
+  /// Set when signed: this is the signature's status.
+  signedAt        DateTime?
+  signedIp        String?
+  signedUserAgent String?
+
+  @@unique([agreementId, order])
+  @@index([userId, signedAt])
+}
+
+model AgreementChangeRequest {
+  id                   String       @id @default(cuid())
+  agreementId          String
+  agreement            Agreement    @relation("ChangeRequestAgreement", fields: [agreementId], references: [id])
+  requestedById        String
+  requestedBy          User         @relation("AgreementChangeRequestedBy", fields: [requestedById], references: [id])
+  comment              String
+  quotedText           String?
+  status               ChangeStatus @default(PENDING)
+  reviewedById         String?
+  reviewedBy           User?        @relation("AgreementChangeReviewedBy", fields: [reviewedById], references: [id])
+  reviewNote           String?
+  createdAt            DateTime     @default(now())
+  reviewedAt           DateTime?
+  /// The new DRAFT version an approval created.
+  resultingAgreementId String?      @unique
+  resultingAgreement   Agreement?   @relation("ChangeRequestResult", fields: [resultingAgreementId], references: [id])
+
+  @@index([agreementId, status])
+  @@index([status])
 }

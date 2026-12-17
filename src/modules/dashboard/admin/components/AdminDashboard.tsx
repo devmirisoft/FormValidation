@@ -11,7 +11,7 @@ import {
   getMoneySummary,
   getRecentActivity,
 } from "../queries";
-import { formatDate, formatPercent, periodQuery } from "../types";
+import { formatDate, formatPercent, periodQuery, type ActionItem } from "../types";
 import { ActionQueue } from "./ActionQueue";
 import { ActivityFeed } from "./ActivityFeed";
 import { DateRangeFilter, resolveRange } from "./DateRangeFilter";
@@ -31,9 +31,12 @@ function Section({ title, scope, children }: { title: string; scope?: string; ch
 }
 
 export async function AdminDashboard({
+  extraActions = [],
   searchParams,
 }: {
   searchParams: Record<string, string | string[] | undefined>;
+  /** Real counts from other modules (agreements), shown after the queue items. */
+  extraActions?: ActionItem[];
 }) {
   // Everything below reads the clock; keep it out of the (partial) prerender.
   await connection();
@@ -62,7 +65,7 @@ export async function AdminDashboard({
       </header>
 
       <Section title="Action queue" scope="As of today">
-        <ActionQueue items={actions} />
+        <ActionQueue items={[...actions, ...extraActions]} />
       </Section>
 
       <Section title="Projects" scope={periodLabel}>

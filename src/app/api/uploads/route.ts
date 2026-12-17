@@ -18,14 +18,23 @@ export async function GET(request: Request) {
       dealerDocs: { take: 1, select: { id: true } },
       purchaseOrders: { take: 1, select: { dealerId: true } },
       paymentProofs: { take: 1, select: { dealerId: true } },
+      agreementSignature: { select: { agreement: { select: { dealerId: true, sentAt: true } } } },
     },
   });
   const missing = () => Response.json({ error: "Not found" }, { status: 404 });
   if (!file) return missing();
   const accountsDealerId = file.purchaseOrders[0]?.dealerId ?? file.paymentProofs[0]?.dealerId;
-  if (file.requestFormId || file.requestAttachmentKind || file.dealerDocs.length || accountsDealerId) {
+  const signed = file.agreementSignature?.agreement;
+  if (file.requestFormId || file.requestAttachmentKind || file.dealerDocs.length || accountsDealerId || signed) {
     const user = await getCurrentUser();
     if (!user) return missing();
+
+    // Agreement signatures: agreement access (never the QC Head) and the customer in scope.
+    if (signed) {
+      if (!can(user, "agreement", "view")) return missing();
+      const dealer = await db.dealer.findFirst({ where: { AND: [await dealerScopeWhere(user), { id: signed.dealerId }] }, select: { id: true } });
+      if (!dealer) return missing();
+    }
 
     // Purchase orders and payment proof: accounts access (never the QC Head) and the dealer in scope.
     if (accountsDealerId) {

@@ -69,7 +69,8 @@ export const PERMISSIONS: Record<PermissionModule, Record<Role, readonly Action[
   dealerMaster:    { ADMIN: [...YES, "approve"], STAFF: [...YES, "approve"], DEALER: VIEW, QC_HEAD: VIEW },
   staffMaster:       { ADMIN: YES,  STAFF: YES,    DEALER: NONE, QC_HEAD: NONE },
   requestForm:       { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: VIEW }, // QC Head: VIEW until confirmed (CLAUDE.md)
-  agreement:         { ADMIN: YES,  STAFF: VIEW,   DEALER: YES,  QC_HEAD: NONE },
+  // approve: admins review customer change requests. DEALER "YES" = sign + request changes, never edit the text.
+  agreement:         { ADMIN: [...YES, "approve"], STAFF: VIEW, DEALER: YES, QC_HEAD: NONE },
   accounts:          { ADMIN: YES,  STAFF: YES,    DEALER: YES,  QC_HEAD: NONE },
   protocol:          { ADMIN: VIEW, STAFF: VIEW,   DEALER: YES,  QC_HEAD: YES },
   drugReceipt:       { ADMIN: VIEW, STAFF: VIEW,   DEALER: VIEW, QC_HEAD: YES },

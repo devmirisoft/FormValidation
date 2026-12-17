@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
@@ -14,6 +15,7 @@ export function StatusBadge({ status }: { status: DealerStatus }) {
 export function DealerHeader({
   dealer,
   canEdit,
+  actions,
 }: {
   dealer: {
     id: string;
@@ -24,6 +26,8 @@ export function DealerHeader({
     assignedStaff: { name: string; staffLevel: StaffLevel | null };
   };
   canEdit: boolean;
+  /** Extra header buttons shown before Edit, e.g. "New agreement". */
+  actions?: ReactNode;
 }) {
   return (
     <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -39,16 +43,21 @@ export function DealerHeader({
           </span>
         </div>
       </div>
-      {canEdit && (
+      {(canEdit || actions) && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Link href={`/dealers/${dealer.id}/edit`} className={buttonClass("secondary")}>
-            <Pencil {...iconProps} />
-            Edit
-          </Link>
-          {dealer.status === "ACTIVE" ? (
-            <DeactivateDealerButton dealerId={dealer.id} name={dealer.name} />
-          ) : (
-            <ReactivateDealerButton dealerId={dealer.id} />
+          {actions}
+          {canEdit && (
+            <>
+              <Link href={`/dealers/${dealer.id}/edit`} className={buttonClass("secondary")}>
+                <Pencil {...iconProps} />
+                Edit
+              </Link>
+              {dealer.status === "ACTIVE" ? (
+                <DeactivateDealerButton dealerId={dealer.id} name={dealer.name} />
+              ) : (
+                <ReactivateDealerButton dealerId={dealer.id} />
+              )}
+            </>
           )}
         </div>
       )}

@@ -1,6 +1,6 @@
 import type { Prisma } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
-import { canSeeMoney } from "@/src/lib/permissions";
+import { can, canSeeMoney } from "@/src/lib/permissions";
 import { dealerScopeWhere, getVisibleStaffIds, type ScopeUser } from "@/src/lib/scope";
 import { DEALER_TYPES, PAYMENT_TERMS } from "./options";
 import { DEALER_CHANGE_ENTITIES } from "./schema";
@@ -21,6 +21,8 @@ export type DealerFilters = {
   staff: string;
   terms: (typeof PAYMENT_TERMS)[number] | "";
   status: "ACTIVE" | "INACTIVE" | "";
+  /** Customers with agreements awaiting signature, or with pending agreement change requests (dashboard links). */
+  agreements: "awaiting" | "changes" | "";
   sort: SortKey | "";
   dir: "asc" | "desc" | "";
   page: number;
@@ -53,6 +55,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
     staff: str(sp.staff),
     terms: pick(sp.terms, PAYMENT_TERMS),
     status: pick(sp.status, ["ACTIVE", "INACTIVE"] as const),
+    agreements: pick(sp.agreements, ["awaiting", "changes"] as const),
     sort,
     dir: sort ? pick(sp.dir, ["asc", "desc"] as const) || "asc" : "",
     page: Number.isInteger(page) && page > 0 ? page : 1,
@@ -76,6 +79,9 @@ export async function listDealers(user: ScopeUser, f: DealerFilters) {
       f.staff ? { assignedStaffId: f.staff } : {},
       f.terms && money ? { paymentTerms: f.terms } : {},
       f.status ? { status: f.status } : {},
+      // Ignored without agreement access (QC Head), like money filters.
+      f.agreements === "awaiting" && can(user, "agreement", "view") ? { agreements: { some: { status: "AWAITING_SIGNATURES" } } } : {},
+      f.agreements === "changes" && can(user, "agreement", "view") ? { agreements: { some: { changeRequests: { some: { status: "PENDING" } } } } } : {},
     ],
   };
   const [total, rows] = await Promise.all([
