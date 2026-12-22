@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { PERMISSIONS } from "../src/lib/permissions";
 import { contentIntact, currentTurn, parseSignatureImage, sha256 } from "../src/lib/signatures";
 import { MERGE_FIELDS, renderAgreementHtml, sanitizeAgreementHtml, unknownFields, type MergeValues } from "../src/modules/agreement/html";
+import { agreementStanding } from "../src/modules/agreement/schema";
 
 const values = Object.fromEntries(MERGE_FIELDS.map((f) => [f.key, `v:${f.key}`])) as MergeValues;
 
@@ -79,4 +80,18 @@ test("agreement permissions: admin approves, staff view only, QC Head nothing", 
   assert.deepEqual(PERMISSIONS.agreement.ADMIN, ["view", "create", "edit", "approve"]);
   assert.deepEqual(PERMISSIONS.agreement.STAFF, ["view"]);
   assert.deepEqual(PERMISSIONS.agreement.QC_HEAD, []);
+});
+
+test("dashboard standing follows the newest version the customer can act on", () => {
+  const v = (version: number, status: "DRAFT" | "AWAITING_SIGNATURES" | "SIGNED" | "VOID", more: Partial<{ sent: boolean; pendingChanges: number; fromChangeRequest: boolean }> = {}) =>
+    ({ version, status, sent: status !== "DRAFT", pendingChanges: 0, fromChangeRequest: false, ...more });
+  assert.equal(agreementStanding([v(1, "DRAFT")]), null); // never sent
+  assert.equal(agreementStanding([v(1, "AWAITING_SIGNATURES")]), "inProcess");
+  assert.equal(agreementStanding([v(1, "AWAITING_SIGNATURES", { pendingChanges: 1 })]), "changesRequested");
+  // Change approved: v1 superseded, v2 drafted from the request and not sent yet.
+  assert.equal(agreementStanding([v(1, "VOID"), v(2, "DRAFT", { fromChangeRequest: true })]), "changesRequested");
+  assert.equal(agreementStanding([v(1, "VOID"), v(2, "AWAITING_SIGNATURES")]), "inProcess");
+  // A new draft an admin made after signing stays hidden: still approved.
+  assert.equal(agreementStanding([v(2, "DRAFT"), v(1, "SIGNED")]), "approved");
+  assert.equal(agreementStanding([v(1, "VOID")]), "void");
 });

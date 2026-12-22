@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import { buttonClass } from "@/src/components/ui/Button";
-import { StatTile } from "@/src/components/ui/StatTile";
 import { card, iconProps, input, label, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
-import { formatINRCompact } from "@/src/modules/dashboard/admin/types";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { TERMS_LABELS, formatINR } from "@/src/modules/customers/options";
 import { isYmd, todayIst } from "@/src/modules/reports/dates";
 import { BUCKETS } from "@/src/modules/accounts/ageing";
 import { AdjustmentDialog, RecordInvoiceDialog } from "@/src/modules/accounts/components/LedgerActions";
-import { LedgerTable, drCr } from "@/src/modules/accounts/components/LedgerTable";
+import { BalanceTiles } from "@/src/modules/accounts/components/BalanceTiles";
+import { LedgerTable } from "@/src/modules/accounts/components/LedgerTable";
 import { customerProjects, getLedger, isInternal } from "@/src/modules/accounts/queries";
 
 type Props = PageProps<"/accounts/ledger/[customerId]">;
@@ -67,23 +66,7 @@ async function LedgerPage({ params, searchParams }: Pick<Props, "params" | "sear
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatTile
-          label={ageing.balance.isNegative() ? "Paid in advance" : "Balance due"}
-          value={formatINRCompact(ageing.balance.abs().toNumber())}
-          valueTitle={drCr(ageing.balance)}
-          caption="As of today"
-        />
-        <StatTile
-          label="Overdue"
-          value={formatINRCompact(ageing.overdue.amount.toNumber())}
-          valueTitle={formatINR(ageing.overdue.amount.toString())}
-          tone={ageing.overdue.count ? "danger" : undefined}
-          caption={
-            ageing.overdue.count ? (
-              <span className="inline-flex items-center gap-1"><AlertTriangle size={14} strokeWidth={1.75} aria-hidden />{ageing.overdue.count} {ageing.overdue.count === 1 ? "invoice" : "invoices"} past due</span>
-            ) : "No invoices past due"
-          }
-        />
+        <BalanceTiles ageing={ageing} />
       </div>
 
       {staff && (

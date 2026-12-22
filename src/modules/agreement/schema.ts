@@ -17,6 +17,25 @@ export const MAX_SOURCE_CHARS = 200_000;
 export const MAX_SIGNATORIES = 10;
 export const SUPERSEDED_REASON = "Superseded by change request";
 
+/** Where one agreement (all versions of a number) stands for the customer's dashboard. */
+export type AgreementStanding = "approved" | "inProcess" | "changesRequested" | "void";
+export type VersionFacts = { version: number; status: AgreementStatus; sent: boolean; pendingChanges: number; fromChangeRequest: boolean };
+
+/**
+ * Judged by the newest version, except an unsent draft counts only when it answers the customer's change request
+ * (Omsons is revising); any other draft is invisible to the customer, so the newest sent version decides.
+ * Null when nothing was ever sent.
+ */
+export function agreementStanding(versions: VersionFacts[]): AgreementStanding | null {
+  const desc = [...versions].sort((a, b) => b.version - a.version);
+  if (desc[0]?.status === "DRAFT" && desc[0].fromChangeRequest) return "changesRequested";
+  const sent = desc.find((v) => v.sent);
+  if (!sent) return null;
+  if (sent.status === "SIGNED") return "approved";
+  if (sent.status === "AWAITING_SIGNATURES") return sent.pendingChanges ? "changesRequested" : "inProcess";
+  return "void";
+}
+
 const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
 
 export const draftSignatorySchema = z.object({

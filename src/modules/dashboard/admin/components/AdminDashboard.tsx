@@ -18,7 +18,7 @@ import { DateRangeFilter, resolveRange } from "./DateRangeFilter";
 import { EtaRiskTable } from "./EtaRiskTable";
 import { MoneySummary } from "./MoneySummary";
 
-function Section({ title, scope, children }: { title: string; scope?: string; children: ReactNode }) {
+export function Section({ title, scope, children }: { title: string; scope?: string; children: ReactNode }) {
   return (
     <section className="mt-10">
       <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">

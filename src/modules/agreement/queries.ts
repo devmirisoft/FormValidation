@@ -10,7 +10,7 @@ import { formatDate } from "@/src/modules/dashboard/admin/types";
 import { signedUrl } from "@/src/lib/storage";
 import type { SignatureView } from "./components/AgreementDocument";
 import { renderAgreementHtml, type MergeValues } from "./html";
-import { draftSignatorySchema, type DraftSignatory } from "./schema";
+import { agreementStanding, draftSignatorySchema, type DraftSignatory, type VersionFacts } from "./schema";
 
 /** ADMIN only: create, edit drafts, send, void, new version, approve change requests. */
 export const isAgreementAdmin = (user: ScopeUser) => user.role === "ADMIN" && can(user, "agreement", "edit");
@@ -250,6 +250,36 @@ export async function agreementsToSign(user: ScopeUser): Promise<number> {
     select: { signatories: { select: { userId: true, party: true, order: true, signedAt: true } } },
   });
   return open.filter((a) => currentTurn(a.signatories)?.userId === user.id).length;
+}
+
+/**
+ * The customer's agreements by standing, one per number. Reads drafts only to tell "Omsons is revising after your
+ * change request" from a hidden draft; nothing of a draft leaves this function but the count.
+ */
+export async function customerAgreementSummary(user: ScopeUser) {
+  if (user.role !== "CUSTOMER" || !user.customerId || !can(user, "agreement", "view")) return null;
+  const rows = await db.agreement.findMany({
+    where: { customerId: user.customerId },
+    select: {
+      number: true, version: true, status: true, sentAt: true,
+      resultOf: { select: { id: true } },
+      _count: { select: { changeRequests: { where: { status: "PENDING" } } } },
+    },
+  });
+  const byNumber: Record<string, VersionFacts[]> = {};
+  for (const r of rows) {
+    (byNumber[r.number] ??= []).push({
+      version: r.version, status: r.status, sent: !!r.sentAt, pendingChanges: r._count.changeRequests, fromChangeRequest: !!r.resultOf,
+    });
+  }
+  const counts = { total: 0, approved: 0, inProcess: 0, changesRequested: 0, void: 0 };
+  for (const versions of Object.values(byNumber)) {
+    const standing = agreementStanding(versions);
+    if (!standing) continue;
+    counts.total++;
+    counts[standing]++;
+  }
+  return { customerId: user.customerId, ...counts };
 }
 
 const signedLabel = (d: Date) => `Signed ${formatDate(d)}, ${formatTime24(d)}`;
