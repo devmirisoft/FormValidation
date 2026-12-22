@@ -10,9 +10,15 @@
     "test:e2e": "tsx tests/e2e/run.ts"
   },
   "dependencies": {
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "codemirror": "^6.0.2",
     "exceljs": "^4.4.0",
     "lucide-react": "^1.82.0",
     "next": "16.4.6",

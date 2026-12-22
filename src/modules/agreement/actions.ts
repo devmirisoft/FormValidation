@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { Prisma } from "@/src/generated/prisma/client";
-import type { AgreementStatus } from "@/src/generated/prisma/enums";
+import type { AgreementStatus, UniversalAgreementStatus } from "@/src/generated/prisma/enums";
 import { log, requestContext } from "@/src/lib/audit";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
@@ -22,7 +22,7 @@ import {
 } from "@/src/lib/signatures";
 import type { ActionResult } from "@/src/modules/customers/actions";
 import { inTx } from "@/src/modules/request-form/signing";
-import { renderAgreementHtml, sanitizeAgreementHtml, unknownFields } from "./html";
+import { renderAgreementHtml, sanitizeAgreementHtml, unknownFields, type MergeValues } from "./html";
 import {
   defaultSignatories,
   getAgreementCustomer,
@@ -31,7 +31,9 @@ import {
   nextAgreementNumber,
   readDraftSignatories,
   toDraftSignatories,
+  universalOmsonsSigner,
 } from "./queries";
+import { UNIVERSAL_FIELDS, UNIVERSAL_STARTER, universalDraftSchema } from "./universal";
 import {
   SUPERSEDED_REASON,
   changeRequestSchema,
@@ -456,6 +458,211 @@ export async function voidAgreement(raw: unknown): Promise<ActionResult> {
     });
     refresh(a.customerId);
     return { ok: true, message: "Agreement voided." };
+  });
+}
+
+// ─── Universal agreement (ADMIN) ─────────────────────────────────────────────
+
+const UNIVERSAL_HOME = "/customers/agreement";
+type UniversalDraft = z.output<typeof universalDraftSchema>;
+
+function universalAudit(tx: Tx, ctx: Ctx, action: string, versionId: string, meta: Prisma.InputJsonObject = {}) {
+  return tx.auditLog.create({
+    data: { userId: ctx.userId, action, entity: "UniversalAgreementVersion", entityId: versionId, meta, ip: ctx.ip, userAgent: ctx.userAgent },
+  });
+}
+
+async function lockUniversal(tx: Tx, id: string): Promise<UniversalAgreementStatus | null> {
+  const [row] = await tx.$queryRaw<{ status: UniversalAgreementStatus }[]>`SELECT status FROM "UniversalAgreementVersion" WHERE id = ${id} FOR UPDATE`;
+  return row?.status ?? null;
+}
+
+/** Saves the draft (sanitised) inside the caller's transaction; audits before/after only when something changed. */
+async function writeUniversalDraft(tx: Tx, ctx: Ctx, d: UniversalDraft) {
+  if ((await lockUniversal(tx, d.versionId)) !== "DRAFT") throw new ActionError("This version is no longer a draft, so it can't be edited. Reload to see it.");
+  const before = await tx.universalAgreementVersion.findUniqueOrThrow({ where: { id: d.versionId }, select: { version: true, title: true, bodyHtml: true } });
+  const after = { title: d.title, bodyHtml: sanitizeAgreementHtml(d.source).html };
+  const changed = before.title !== after.title || before.bodyHtml !== after.bodyHtml;
+  if (changed) {
+    await tx.universalAgreementVersion.update({ where: { id: d.versionId }, data: after });
+    await universalAudit(tx, ctx, "UNIVERSAL_AGREEMENT_DRAFT_SAVED", d.versionId, { before: { title: before.title, bodyHtml: before.bodyHtml }, after });
+  }
+  return { changed, version: before.version, ...after };
+}
+
+export async function saveUniversalDraft(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const parsed = universalDraftSchema.safeParse(raw);
+  if (!parsed.success) return fromZod(parsed.error);
+  return attempt(async () => {
+    const { changed } = await inTx((tx) => writeUniversalDraft(tx, ctx, parsed.data));
+    if (changed) revalidatePath(UNIVERSAL_HOME, "layout");
+    return { ok: true, message: changed ? "Draft saved." : "No changes to save." };
+  });
+}
+
+/** A new DRAFT copied from `fromId`, else from the published version, else the starter text. One draft at a time. */
+export async function createUniversalDraft(fromId: string | null): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const result = await attempt(async () => {
+    await inTx(async (tx) => {
+      const open = await tx.universalAgreementVersion.findFirst({ where: { status: "DRAFT" }, select: { version: true } });
+      if (open) throw new ActionError(`Version ${open.version} is already a draft. Open the editor to continue it, or publish it first.`);
+      const from = fromId
+        ? await tx.universalAgreementVersion.findUnique({ where: { id: fromId } })
+        : await tx.universalAgreementVersion.findFirst({ where: { status: "PUBLISHED" } });
+      if (fromId && !from) throw new ActionError("This version doesn't exist.");
+      const { _max } = await tx.universalAgreementVersion.aggregate({ _max: { version: true } });
+      const version = (_max.version ?? 0) + 1;
+      const draft = await tx.universalAgreementVersion.create({
+        data: {
+          version,
+          title: from?.title ?? UNIVERSAL_STARTER.title,
+          bodyHtml: from?.bodyHtml ?? sanitizeAgreementHtml(UNIVERSAL_STARTER.bodyHtml).html,
+          createdById: user.id,
+        },
+        select: { id: true },
+      });
+      await universalAudit(tx, ctx, "UNIVERSAL_AGREEMENT_DRAFT_CREATED", draft.id, { version, fromVersion: from?.version ?? null });
+    });
+    revalidatePath(UNIVERSAL_HOME, "layout");
+    return { ok: true };
+  });
+  if (result.ok) redirect(UNIVERSAL_HOME);
+  return result;
+}
+
+/** Real field values of one customer, for the editor's "Preview as". Null if the customer doesn't exist. */
+export async function universalPreviewValues(customerId: string): Promise<MergeValues | null> {
+  const { user } = await session();
+  if (!isAgreementAdmin(user) || !(await getAgreementCustomer(user, customerId))) return null;
+  return getMergeValues(customerId, { number: "", version: 1, sentAt: null });
+}
+
+export async function publishUniversal(raw: unknown): Promise<ActionResult> {
+  const { user, ctx } = await session();
+  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
+  const parsed = universalDraftSchema.safeParse(raw);
+  if (!parsed.success) return fromZod(parsed.error);
+  const body = sanitizeAgreementHtml(parsed.data.source).html;
+  if (!body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()) return fail("Can't publish yet. Write the agreement text.");
+  const unknown = unknownFields(body, UNIVERSAL_FIELDS);
+  if (unknown.length) return fail(`Can't publish yet. Remove the unknown ${unknown.length === 1 ? "field" : "fields"} ${unknown.map((k) => `{{${k}}}`).join(", ")}.`);
+
+  let published: { id: string; version: number; title: string; bodyHtml: string };
+  try {
+    published = await inTx(async (tx) => {
+      const draft = await writeUniversalDraft(tx, ctx, parsed.data);
+      const [current] = await tx.$queryRaw<{ id: string; version: number }[]>`
+        SELECT id, version FROM "UniversalAgreementVersion" WHERE status = 'PUBLISHED' FOR UPDATE`;
+      const now = new Date();
+      // Retire first: the partial unique index allows one PUBLISHED row at any moment.
+      if (current) {
+        await tx.universalAgreementVersion.update({ where: { id: current.id }, data: { status: "RETIRED", retiredAt: now } });
+        await universalAudit(tx, ctx, "UNIVERSAL_AGREEMENT_RETIRED", current.id, { version: current.version, replacedByVersion: draft.version });
+      }
+      await tx.universalAgreementVersion.update({ where: { id: parsed.data.versionId }, data: { status: "PUBLISHED", publishedById: user.id, publishedAt: now } });
+      await universalAudit(tx, ctx, "UNIVERSAL_AGREEMENT_PUBLISHED", parsed.data.versionId, { version: draft.version, retiredVersion: current?.version ?? null });
+      return { id: parsed.data.versionId, version: draft.version, title: draft.title, bodyHtml: draft.bodyHtml };
+    });
+  } catch (e) {
+    if (e instanceof ActionError) return fail(e.message);
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return fail(STALE);
+    throw e;
+  }
+
+  const { sent, drafted } = await replaceUnsignedAgreements(user, ctx, published);
+  revalidatePath(UNIVERSAL_HOME, "layout");
+  revalidatePath("/customers", "layout");
+  revalidatePath("/dashboard");
+  const v = published.version;
+  const parts = [
+    sent ? `${sent} unsigned ${sent === 1 ? "agreement was" : "agreements were"} re-sent on version ${v}` : "",
+    drafted ? `${drafted} ${drafted === 1 ? "replacement is a draft" : "replacements are drafts"} because a signer can't sign yet. Admins were notified` : "",
+  ].filter(Boolean);
+  return { ok: true, message: `Version ${v} published.${parts.length ? ` ${parts.join(". ")}.` : ""}` };
+}
+
+/**
+ * After publishing: every agreement still waiting for signatures is voided and replaced by a new version of it
+ * carrying the new universal text (customer signers kept, Omsons signer = the publishing admin), sent at once when
+ * every signer can sign, else left as a draft for an admin. Signed agreements and drafts are never touched.
+ */
+async function replaceUnsignedAgreements(user: SessionUser, ctx: Ctx, v: { id: string; version: number; title: string; bodyHtml: string }) {
+  // ponytail: one transaction per agreement, in sequence; move to a background job if many are ever open at once.
+  const open = await db.agreement.findMany({
+    where: { status: "AWAITING_SIGNATURES" },
+    include: { customer: { select: { name: true, assignedStaffId: true, status: true } }, nextVersion: { select: { version: true } } },
+  });
+  const admin = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { id: true, name: true, status: true } });
+  let sent = 0;
+  let drafted = 0;
+  for (const a of open) {
+    if (a.nextVersion) continue;
+    const outcome = await replaceOne(ctx, admin, v, a).catch((e: unknown) => {
+      if (e instanceof ActionError || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) return "skipped" as const;
+      throw e;
+    });
+    if (outcome === "sent") sent++;
+    if (outcome === "drafted") drafted++;
+  }
+  return { sent, drafted };
+}
+
+async function replaceOne(ctx: Ctx, admin: { id: string; name: string; status: string }, v: { id: string; version: number; title: string; bodyHtml: string }, a: Found) {
+  const rows = await db.agreementSignatory.findMany({ where: { agreementId: a.id }, orderBy: { order: "asc" }, include: { user: { select: { status: true, role: true, customerId: true } } } });
+  const customerRows = rows.filter((r) => r.party === "CUSTOMER");
+  const signatories: DraftSignatory[] = [...toDraftSignatories(customerRows), universalOmsonsSigner(admin)];
+  const canSend = a.customer.status === "ACTIVE" && customerRows.length > 0 &&
+    customerRows.every((r) => r.user.status === "ACTIVE" && r.user.role === "CUSTOMER" && r.user.customerId === a.customerId);
+  const { _max } = await db.agreement.aggregate({ where: { number: a.number }, _max: { version: true } });
+  const version = (_max.version ?? a.version) + 1;
+  const sentAt = new Date();
+  const values = canSend ? await getMergeValues(a.customerId, { number: a.number, version, sentAt }) : null;
+  const reason = `Replaced by universal agreement version ${v.version}`;
+
+  return inTx(async (tx) => {
+    if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") return "skipped" as const; // signed or voided meanwhile
+    const next = await tx.agreement.create({
+      data: {
+        number: a.number, version, previousVersionId: a.id, customerId: a.customerId, title: v.title, bodyHtml: v.bodyHtml,
+        universalAgreementVersionId: v.id, draftSignatories: signatories, createdById: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await tx.agreement.update({ where: { id: a.id }, data: { status: "VOID", voidReason: reason, voidedById: ctx.userId, voidedAt: sentAt } });
+    await audit(tx, ctx, "AGREEMENT_VOIDED", a.id, { reason });
+    await audit(tx, ctx, "AGREEMENT_VERSION_CREATED", next.id, { number: a.number, version, previousVersionId: a.id, universalVersion: v.version });
+    await closeOpenRequests(tx, ctx, a, "The agreement was replaced by a new version of Omsons' standard agreement.");
+    const nextLabel = label({ number: a.number, version, title: v.title });
+    const link = href(a.customerId, next.id);
+    if (values) {
+      const renderedHtml = renderAgreementHtml(v.bodyHtml, values, "final").html;
+      const contentHash = sha256(renderedHtml);
+      await tx.agreement.update({ where: { id: next.id }, data: { status: "AWAITING_SIGNATURES", renderedHtml, contentHash, sentAt } });
+      await tx.agreementSignatory.createMany({
+        data: signatories.map((s, i) => ({
+          agreementId: next.id, party: s.party, order: i + 1, name: s.name, designation: s.designation, contactId: s.contactId, userId: s.userId!,
+        })),
+      });
+      await audit(tx, ctx, "AGREEMENT_SENT", next.id, { contentHash, signatories: signatories.map((s) => ({ party: s.party, name: s.name })) });
+      await notify(tx, signatories.map((s) => s.userId), { title: `Agreement sent for signature: ${nextLabel}`, body: `It replaces version ${a.version}.`, href: link });
+      await notify(tx, [a.customer.assignedStaffId], { title: `Agreement re-sent to ${a.customer.name}: ${nextLabel}`, href: link });
+      return "sent" as const;
+    }
+    await notify(tx, [...rows.map((r) => r.userId), a.customer.assignedStaffId], {
+      title: `Agreement replaced: ${label(a)}`,
+      body: "Omsons updated its standard agreement. You'll be asked to sign the new version once it's sent.",
+      href: href(a.customerId, a.id),
+    });
+    await notify(tx, await adminIds(), {
+      title: `Send the new version to ${a.customer.name}: ${nextLabel}`,
+      body: "It replaced an unsigned agreement, but not every signer can sign yet.",
+      href: `${link}/edit`,
+    });
+    return "drafted" as const;
   });
 }
 

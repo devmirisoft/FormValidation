@@ -10,7 +10,9 @@ const ALLOWED = new Set<string>(ALLOWED_TAGS);
 const SCHEMES = ["http", "https", "mailto"];
 /** Preview-only marker for unknown or empty fields. */
 const MISSING_CLASS = "merge-missing";
-const CLASSES: Record<string, string> = { div: "page-break", span: MISSING_CLASS };
+/** Preview-only marker for a field shown by its label (no customer chosen). */
+const FIELD_CLASS = "merge-field";
+const CLASSES: Record<string, string[]> = { div: ["page-break"], span: [MISSING_CLASS, FIELD_CLASS] };
 
 /** Keeps a valid text-align declaration; anything else in the style attribute is dropped. */
 function cleanStyle(style: string): { kept: string | null; dropped: boolean } {
@@ -43,7 +45,7 @@ export function sanitizeAgreementHtml(html: string): { html: string; removed: st
     allowedTags: [...ALLOWED_TAGS],
     // `class` is deliberately not listed: allowedClasses alone admits only the classes named there.
     allowedAttributes: { "*": ["style"], a: ["href"] },
-    allowedClasses: { div: ["page-break"], span: [MISSING_CLASS] },
+    allowedClasses: CLASSES,
     allowedSchemes: SCHEMES,
     allowedSchemesAppliedToAttributes: ["href"],
     allowProtocolRelative: false,
@@ -67,7 +69,7 @@ export function sanitizeAgreementHtml(html: string): { html: string; removed: st
             if (s === null ? !value.trim().startsWith("//") : SCHEMES.includes(s)) next.href = value;
             else removed.add(s ? `${s}: link` : "protocol-relative link");
           } else if (name === "class" && CLASSES[tagName]) {
-            if (value.trim() === CLASSES[tagName]) next.class = CLASSES[tagName];
+            if (CLASSES[tagName].includes(value.trim())) next.class = value.trim();
             else removed.add(`class "${value}"`);
           } else {
             removed.add(`${name} attribute`);
@@ -87,6 +89,8 @@ export const MERGE_FIELDS = [
   { key: "customer.code", label: "Customer code" },
   { key: "customer.type", label: "Customer type" },
   { key: "customer.address", label: "Customer address" },
+  { key: "customer.addressLine1", label: "Address line 1" },
+  { key: "customer.addressLine2", label: "Address line 2" },
   { key: "customer.city", label: "Customer city" },
   { key: "customer.state", label: "Customer state" },
   { key: "customer.country", label: "Customer country" },
@@ -98,7 +102,10 @@ export const MERGE_FIELDS = [
   { key: "customer.creditDays", label: "Credit days" },
   { key: "customer.contact.name", label: "Customer contact name" },
   { key: "customer.contact.designation", label: "Customer contact designation" },
+  { key: "customer.contact.phone", label: "Customer contact phone" },
+  { key: "customer.contact.email", label: "Customer contact email" },
   { key: "customer.assignedStaff.name", label: "Assigned staff" },
+  { key: "customer.remarks", label: "Remarks" },
   { key: "company.legalName", label: "Omsons legal name" },
   { key: "company.address", label: "Omsons address" },
   { key: "company.gstin", label: "Omsons GSTIN" },
@@ -119,16 +126,24 @@ const missing = (text: string) => `<span class="${MISSING_CLASS}">${escapeHtml(t
 
 /**
  * Agreement HTML as shown and printed: fields resolved (values escaped), then sanitised, so no value can
- * smuggle markup or a javascript: link in. "preview" marks unknown and empty fields; "final" leaves empties blank.
+ * smuggle markup or a javascript: link in. "preview" marks unknown and empty fields; "final" leaves empties blank;
+ * "placeholders" (no customer chosen) shows each known field as «its label». `known` narrows the allowed fields
+ * (labels by key); anything outside it counts as unknown.
  */
-export function renderAgreementHtml(source: string, values: MergeValues, mode: "preview" | "final") {
+export function renderAgreementHtml(
+  source: string,
+  values: MergeValues | null,
+  mode: "preview" | "final" | "placeholders",
+  known: ReadonlyMap<string, string> = LABEL,
+) {
   const unknown = new Set<string>();
   const empty = new Set<string>();
   const resolved = source.replace(FIELD_RE, (_, key: string) => {
-    if (!LABEL.has(key)) {
+    if (!known.has(key)) {
       unknown.add(key);
-      return mode === "preview" ? missing(`Unknown field: ${key}`) : "";
+      return mode === "final" ? "" : missing(`Unknown field: ${key}`);
     }
+    if (mode === "placeholders" || !values) return `<span class="${FIELD_CLASS}">«${escapeHtml(known.get(key)!)}»</span>`;
     const value = values[key as MergeKey];
     if (!value) {
       empty.add(key);
@@ -140,9 +155,9 @@ export function renderAgreementHtml(source: string, values: MergeValues, mode: "
   return { html, removed, unknown: [...unknown], empty: [...empty] };
 }
 
-/** Field keys in the source that aren't merge fields. Sending is blocked while any remain. */
-export function unknownFields(source: string): string[] {
-  return [...new Set([...source.matchAll(FIELD_RE)].map((m) => m[1]).filter((k) => !LABEL.has(k)))];
+/** Field keys in the source that aren't merge fields (or not in `known`). Sending and publishing are blocked while any remain. */
+export function unknownFields(source: string, known: ReadonlyMap<string, string> = LABEL): string[] {
+  return [...new Set([...source.matchAll(FIELD_RE)].map((m) => m[1]).filter((k) => !known.has(k)))];
 }
 
 /** Every displayed agreement goes through here: stored HTML is sanitised again on the way out. */

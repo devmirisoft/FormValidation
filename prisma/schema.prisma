@@ -274,86 +274,88 @@ model Notification {
 }
 
 model User {
-  id                      String                   @id @default(cuid())
+  id                         String                      @id @default(cuid())
   /// Always stored lowercase (normalised in app code).
-  username                String                   @unique
+  username                   String                      @unique
   /// Always stored lowercase (normalised in app code).
-  email                   String                   @unique
-  name                    String
+  email                      String                      @unique
+  name                       String
   /// Null until the invite link is used.
-  passwordHash            String?
-  role                    Role
+  passwordHash               String?
+  role                       Role
   /// Set if and only if role = STAFF (DB check constraint).
-  staffLevel              StaffLevel?
+  staffLevel                 StaffLevel?
   /// Staff and the QC Head only: the QC Head and NSM report to an admin, other staff to the level above (permissions.ts managerFor).
-  reportsToId             String?
-  reportsTo               User?                    @relation("StaffReports", fields: [reportsToId], references: [id], onDelete: SetNull)
-  directReports           User[]                   @relation("StaffReports")
-  status                  UserStatus               @default(INVITED)
+  reportsToId                String?
+  reportsTo                  User?                       @relation("StaffReports", fields: [reportsToId], references: [id], onDelete: SetNull)
+  directReports              User[]                      @relation("StaffReports")
+  status                     UserStatus                  @default(INVITED)
   /// Location: a city of `state` in public/data/places.json.
-  city                    String?
-  state                   String?
-  gender                  Gender?
+  city                       String?
+  state                      String?
+  gender                     Gender?
   /// Mobile number: 10 digits. So are the alternate and emergency numbers.
-  phone                   String?
-  alternatePhone          String?
-  emergencyPhone1         String?
-  emergencyPhone2         String?
-  dateOfBirth             DateTime?                @db.Date
-  permanentAddress        String?
-  localAddress            String?
-  nationality             String?
-  maritalStatus           MaritalStatus?
-  qualification           Qualification?
+  phone                      String?
+  alternatePhone             String?
+  emergencyPhone1            String?
+  emergencyPhone2            String?
+  dateOfBirth                DateTime?                   @db.Date
+  permanentAddress           String?
+  localAddress               String?
+  nationality                String?
+  maritalStatus              MaritalStatus?
+  qualification              Qualification?
   /// Set if and only if staffLevel = WAREHOUSE (DB check constraint).
-  warehouse               Warehouse?
+  warehouse                  Warehouse?
   /// WAREHOUSE staff: the RSMs they work with, any region. They see what those RSMs see (lib/scope.ts).
-  linkedRsms              User[]                   @relation("WarehouseRsms")
-  warehouseStaff          User[]                   @relation("WarehouseRsms")
+  linkedRsms                 User[]                      @relation("WarehouseRsms")
+  warehouseStaff             User[]                      @relation("WarehouseRsms")
   /// RSM, ASM and SM only. One RSM per region, deactivated ones included (partial unique index in the migration).
-  region                  SalesRegion?
+  region                     SalesRegion?
   /// ASM: chosen within the region. SM: derived from territoryCities. Empty otherwise: an RSM covers its whole region.
-  territoryStates         String[]                 @default([])
+  territoryStates            String[]                    @default([])
   /// SM only: "City, State" keys from public/data/places.json (lib/territory.ts).
-  territoryCities         String[]                 @default([])
+  territoryCities            String[]                    @default([])
   /// Set if and only if role = CUSTOMER (DB check constraint).
-  customerId              String?
-  customer                Customer?                @relation("PortalUsers", fields: [customerId], references: [id])
+  customerId                 String?
+  customer                   Customer?                   @relation("PortalUsers", fields: [customerId], references: [id])
   /// Increment to invalidate every existing session for this user.
-  sessionVersion          Int                      @default(0)
-  failedLoginCount        Int                      @default(0)
-  lockedUntil             DateTime?
-  lastLoginAt             DateTime?
-  createdAt               DateTime                 @default(now())
-  updatedAt               DateTime                 @updatedAt
-  authTokens              AuthToken[]
-  auditLogs               AuditLog[]
-  assignedCustomers       Customer[]               @relation("AssignedStaff")
-  createdCustomers        Customer[]               @relation("CustomerCreatedBy")
-  portalContact           CustomerContact?
-  uploadedFiles           UploadedFile[]
-  uploadedDocuments       CustomerDocument[]
-  requestedChanges        PendingChange[]          @relation("ChangeRequestedBy")
-  reviewedChanges         PendingChange[]          @relation("ChangeReviewedBy")
-  notifications           Notification[]
-  createdProjects         Project[]                @relation("ProjectCreatedBy")
-  createdRevisions        RequestRevision[]        @relation("RevisionCreatedBy")
-  approvedRevisions       RequestRevision[]        @relation("RevisionApprovedBy")
-  rejectedRevisions       RequestRevision[]        @relation("RevisionRejectedBy")
-  customOptions           CustomOption[]
-  createdQuotations       Quotation[]              @relation("QuotationCreatedBy")
-  decidedQuotations       Quotation[]              @relation("QuotationDecidedBy")
-  issuedProformas         ProformaInvoice[]        @relation("ProformaIssuedBy")
-  uploadedPOs             PurchaseOrder[]          @relation("POUploadedBy")
-  reviewedPOs             PurchaseOrder[]          @relation("POReviewedBy")
-  submittedPayments       PaymentSubmission[]      @relation("PaymentSubmittedBy")
-  reviewedPayments        PaymentSubmission[]      @relation("PaymentReviewedBy")
-  ledgerEntries           LedgerEntry[]
-  createdAgreements       Agreement[]              @relation("AgreementCreatedBy")
-  voidedAgreements        Agreement[]              @relation("AgreementVoidedBy")
-  agreementSignatures     AgreementSignatory[]
-  agreementChangeRequests AgreementChangeRequest[] @relation("AgreementChangeRequestedBy")
-  agreementChangeReviews  AgreementChangeRequest[] @relation("AgreementChangeReviewedBy")
+  sessionVersion             Int                         @default(0)
+  failedLoginCount           Int                         @default(0)
+  lockedUntil                DateTime?
+  lastLoginAt                DateTime?
+  createdAt                  DateTime                    @default(now())
+  updatedAt                  DateTime                    @updatedAt
+  authTokens                 AuthToken[]
+  auditLogs                  AuditLog[]
+  assignedCustomers          Customer[]                  @relation("AssignedStaff")
+  createdCustomers           Customer[]                  @relation("CustomerCreatedBy")
+  portalContact              CustomerContact?
+  uploadedFiles              UploadedFile[]
+  uploadedDocuments          CustomerDocument[]
+  requestedChanges           PendingChange[]             @relation("ChangeRequestedBy")
+  reviewedChanges            PendingChange[]             @relation("ChangeReviewedBy")
+  notifications              Notification[]
+  createdProjects            Project[]                   @relation("ProjectCreatedBy")
+  createdRevisions           RequestRevision[]           @relation("RevisionCreatedBy")
+  approvedRevisions          RequestRevision[]           @relation("RevisionApprovedBy")
+  rejectedRevisions          RequestRevision[]           @relation("RevisionRejectedBy")
+  customOptions              CustomOption[]
+  createdQuotations          Quotation[]                 @relation("QuotationCreatedBy")
+  decidedQuotations          Quotation[]                 @relation("QuotationDecidedBy")
+  issuedProformas            ProformaInvoice[]           @relation("ProformaIssuedBy")
+  uploadedPOs                PurchaseOrder[]             @relation("POUploadedBy")
+  reviewedPOs                PurchaseOrder[]             @relation("POReviewedBy")
+  submittedPayments          PaymentSubmission[]         @relation("PaymentSubmittedBy")
+  reviewedPayments           PaymentSubmission[]         @relation("PaymentReviewedBy")
+  ledgerEntries              LedgerEntry[]
+  createdAgreements          Agreement[]                 @relation("AgreementCreatedBy")
+  voidedAgreements           Agreement[]                 @relation("AgreementVoidedBy")
+  agreementSignatures        AgreementSignatory[]
+  agreementChangeRequests    AgreementChangeRequest[]    @relation("AgreementChangeRequestedBy")
+  agreementChangeReviews     AgreementChangeRequest[]    @relation("AgreementChangeReviewedBy")
+  createdUniversalVersions   UniversalAgreementVersion[] @relation("UniversalAgreementCreatedBy")
+  publishedUniversalVersions UniversalAgreementVersion[] @relation("UniversalAgreementPublishedBy")
 
   @@index([customerId])
   @@index([reportsToId])
@@ -863,39 +865,43 @@ enum SignatureMethod {
 
 /// One version of an agreement. Versions share `number` (AGR-0001) and chain by previousVersionId.
 model Agreement {
-  id                String                   @id @default(cuid())
+  id                          String                     @id @default(cuid())
   /// AGR-0001 (DocumentCounter series "AGR"), shared by every version.
-  number            String
-  version           Int                      @default(1)
+  number                      String
+  version                     Int                        @default(1)
   /// The version this one replaces; each version is replaced at most once.
-  previousVersionId String?                  @unique
-  previousVersion   Agreement?               @relation("AgreementVersions", fields: [previousVersionId], references: [id])
-  nextVersion       Agreement?               @relation("AgreementVersions")
-  customerId        String
-  customer          Customer                 @relation(fields: [customerId], references: [id])
-  title             String
-  status            AgreementStatus          @default(DRAFT)
+  previousVersionId           String?                    @unique
+  previousVersion             Agreement?                 @relation("AgreementVersions", fields: [previousVersionId], references: [id])
+  nextVersion                 Agreement?                 @relation("AgreementVersions")
+  customerId                  String
+  customer                    Customer                   @relation(fields: [customerId], references: [id])
+  title                       String
+  status                      AgreementStatus            @default(DRAFT)
   /// Sanitised source with {{fields}} (modules/agreement/html.ts).
-  bodyHtml          String
+  bodyHtml                    String
   /// Drafts only: [{ party, name, designation, contactId, userId }] in signing order. Becomes AgreementSignatory rows at send.
-  draftSignatories  Json                     @default("[]")
+  draftSignatories            Json                       @default("[]")
   /// Fields resolved and frozen at send.
-  renderedHtml      String?
+  renderedHtml                String?
   /// SHA-256 (hex) of renderedHtml, set at send and re-checked before every signature.
-  contentHash       String?
-  sentAt            DateTime?
-  completedAt       DateTime?
-  voidReason        String?
-  voidedById        String?
-  voidedBy          User?                    @relation("AgreementVoidedBy", fields: [voidedById], references: [id])
-  voidedAt          DateTime?
-  createdById       String
-  createdBy         User                     @relation("AgreementCreatedBy", fields: [createdById], references: [id])
-  createdAt         DateTime                 @default(now())
-  updatedAt         DateTime                 @updatedAt
-  signatories       AgreementSignatory[]
-  changeRequests    AgreementChangeRequest[] @relation("ChangeRequestAgreement")
-  resultOf          AgreementChangeRequest?  @relation("ChangeRequestResult")
+  contentHash                 String?
+  sentAt                      DateTime?
+  completedAt                 DateTime?
+  voidReason                  String?
+  voidedById                  String?
+  voidedBy                    User?                      @relation("AgreementVoidedBy", fields: [voidedById], references: [id])
+  voidedAt                    DateTime?
+  createdById                 String
+  createdBy                   User                       @relation("AgreementCreatedBy", fields: [createdById], references: [id])
+  createdAt                   DateTime                   @default(now())
+  updatedAt                   DateTime                   @updatedAt
+  signatories                 AgreementSignatory[]
+  changeRequests              AgreementChangeRequest[]   @relation("ChangeRequestAgreement")
+  resultOf                    AgreementChangeRequest?    @relation("ChangeRequestResult")
+  /// The universal agreement version this agreement was made from (null for one-off agreements).
+  /// The text itself is copied: publishing a newer universal version never changes this agreement.
+  universalAgreementVersionId String?
+  universalAgreementVersion   UniversalAgreementVersion? @relation(fields: [universalAgreementVersionId], references: [id])
 
   @@unique([number, version])
   @@index([customerId, status])
@@ -947,5 +953,33 @@ model AgreementChangeRequest {
   resultingAgreement   Agreement?   @relation("ChangeRequestResult", fields: [resultingAgreementId], references: [id])
 
   @@index([agreementId, status])
+  @@index([status])
+}
+
+enum UniversalAgreementStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+/// The universal (default) agreement, one row per version. At most one PUBLISHED and one DRAFT at a time
+/// (partial unique indexes). A published version is never edited: editing makes a new DRAFT. Never deleted.
+model UniversalAgreementVersion {
+  id            String                   @id @default(cuid())
+  version       Int                      @unique
+  status        UniversalAgreementStatus @default(DRAFT)
+  title         String
+  /// Sanitised source with {{fields}} (modules/agreement/html.ts).
+  bodyHtml      String
+  createdById   String
+  createdBy     User                     @relation("UniversalAgreementCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  publishedById String?
+  publishedBy   User?                    @relation("UniversalAgreementPublishedBy", fields: [publishedById], references: [id])
+  publishedAt   DateTime?
+  retiredAt     DateTime?
+  agreements    Agreement[]
+
   @@index([status])
 }

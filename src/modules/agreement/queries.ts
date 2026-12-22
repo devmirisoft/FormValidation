@@ -123,6 +123,8 @@ export async function getMergeValues(customerId: string, agreement: { number: st
     "customer.code": c.customerCode,
     "customer.type": CUSTOMER_TYPE_LABELS[c.type],
     "customer.address": [c.addressLine1, c.addressLine2].filter(Boolean).join(", "),
+    "customer.addressLine1": c.addressLine1,
+    "customer.addressLine2": c.addressLine2 ?? "",
     "customer.city": c.city,
     "customer.state": c.state,
     "customer.country": c.country,
@@ -134,7 +136,10 @@ export async function getMergeValues(customerId: string, agreement: { number: st
     "customer.creditDays": credit && c.creditDays != null ? String(c.creditDays) : "",
     "customer.contact.name": contact?.name ?? "",
     "customer.contact.designation": contact ? designationOf(contact) : "",
+    "customer.contact.phone": contact?.phone ?? "",
+    "customer.contact.email": contact?.email ?? "",
     "customer.assignedStaff.name": c.assignedStaff.name,
+    "customer.remarks": c.remarks ?? "",
     "company.legalName": company?.legalName ?? "",
     "company.address": company?.address.replace(/\s*\n\s*/g, ", ") ?? "",
     "company.gstin": company?.gstin ?? "",
@@ -175,6 +180,40 @@ export async function defaultSignatories(customerId: string, adminId: string): P
     ...(c ? [{ party: "CUSTOMER" as const, name: c.name, designation: c.designation, contactId: c.contactId, userId: c.portalStatus === "ACTIVE" ? c.userId : null }] : []),
     { party: "OMSONS" as const, name: admin?.name ?? "", designation: "Authorised signatory", contactId: null, userId: admin?.id ?? null },
   ];
+}
+
+/** The Omsons signer of agreements made from a universal version: the admin who published it (blank if no longer active). */
+export const universalOmsonsSigner = (admin: { id: string; name: string; status: string }): DraftSignatory => ({
+  party: "OMSONS", name: admin.name, designation: "Authorised signatory", contactId: null, userId: admin.status === "ACTIVE" ? admin.id : null,
+});
+
+/**
+ * Inside customer creation: a DRAFT agreement copied from the published universal version (null when none is
+ * published). Signers: the decision maker (else priority 1), who signs once given portal access, and the publishing admin.
+ */
+export async function draftFromUniversal(tx: Prisma.TransactionClient, ctx: { userId: string; ip: string | null; userAgent: string | null }, customerId: string) {
+  const v = await tx.universalAgreementVersion.findFirst({
+    where: { status: "PUBLISHED" },
+    include: { publishedBy: { select: { id: true, name: true, status: true } } },
+  });
+  if (!v) return null;
+  const contact = primaryContact(await tx.customerContact.findMany({ where: { customerId } }));
+  const signatories: DraftSignatory[] = [
+    ...(contact ? [{ party: "CUSTOMER" as const, name: contact.name, designation: designationOf(contact), contactId: contact.id, userId: null }] : []),
+    ...(v.publishedBy ? [universalOmsonsSigner(v.publishedBy)] : []),
+  ];
+  const number = await nextAgreementNumber(tx);
+  const a = await tx.agreement.create({
+    data: { number, customerId, title: v.title, bodyHtml: v.bodyHtml, universalAgreementVersionId: v.id, draftSignatories: signatories, createdById: ctx.userId },
+    select: { id: true },
+  });
+  await tx.auditLog.create({
+    data: {
+      userId: ctx.userId, action: "AGREEMENT_CREATED", entity: "Agreement", entityId: a.id, ip: ctx.ip, userAgent: ctx.userAgent,
+      meta: { number, version: 1, title: v.title, customerId, universalVersion: v.version },
+    },
+  });
+  return a.id;
 }
 
 /** Signatories of a sent agreement as draft rows, for a new version. */

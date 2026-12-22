@@ -13,6 +13,8 @@ import { can } from "@/src/lib/permissions";
 import { customerScopeWhere, getVisibleStaffIds } from "@/src/lib/scope";
 import { newStorageKey, sniffMime, storage } from "@/src/lib/storage";
 import { createToken } from "@/src/lib/tokens";
+import { draftFromUniversal } from "@/src/modules/agreement/queries";
+import { inTx } from "@/src/modules/request-form/signing";
 import { findManager } from "@/src/modules/staff/queries";
 import { userSchema } from "@/src/modules/staff/schema";
 import { nextCustomerCode } from "./code";
@@ -294,11 +296,13 @@ export async function createCustomer(raw: unknown): Promise<ActionResult> {
 
   let id = "";
   const result = await attempt(async () => {
-    id = await db.$transaction(async (tx) => {
+    // inTx: the universal agreement draft adds queries, past $transaction's 5 s default on a slow link.
+    id = await inTx(async (tx) => {
       const customerCode = d.customerCode ?? (await nextCustomerCode(tx));
       const c = await tx.customer.create({ data: { ...customerData(d), customerCode, createdById: user.id } });
       await audit(tx, ctx, "CUSTOMER_CREATED", c.id, { customerCode, name: c.name });
       await syncContacts(tx, ctx, c.id, d.contacts);
+      await draftFromUniversal(tx, ctx, c.id);
       return c.id;
     });
     return { ok: true };

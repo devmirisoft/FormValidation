@@ -109,6 +109,10 @@ body {
     @apply m-0 border-0;
   }
 }
+/* Universal editor preview only: a merge field shown as «its label» because no customer is chosen. */
+.agreement-doc .merge-field {
+  @apply rounded-sm bg-slate-100 px-1 font-medium text-slate-700 ring-1 ring-slate-200;
+}
 /* Editor preview only: an unknown or empty merge field, with a warning icon (lucide triangle-alert as a mask). */
 .agreement-doc .merge-missing {
   @apply inline-flex items-center gap-1 rounded-sm bg-warning-bg px-1 text-xs font-medium text-warning;

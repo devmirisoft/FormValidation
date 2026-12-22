@@ -21,6 +21,11 @@ export function breadcrumbDefaults(segments: string[]) {
   switch (root) {
     case "customers":
       if (id === "new") break;
+      if (id === "agreement") {
+        crumbs[1].label = "Universal agreement";
+        if (section && section !== "history") crumbs[2] = { label: "Version", href: null };
+        break;
+      }
       crumbs[1].label = "Customer";
       if (section === "agreements" && detail && detail !== "new") crumbs[3].label = "Agreement";
       return { crumbs, resolve: true };

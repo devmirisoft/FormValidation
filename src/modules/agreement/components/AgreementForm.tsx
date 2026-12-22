@@ -70,7 +70,8 @@ export function NewAgreementForm({ customerId }: { customerId: string }) {
 type Row = DraftSignatory & { key: number };
 type Snippet = { label: string; icon: ReactNode; before: string; after?: string; placeholder?: string };
 
-const SNIPPETS: Snippet[] = [
+/** HTML snippet toolbar, shared with the universal agreement editor. */
+export const SNIPPETS: Snippet[] = [
   { label: "Heading 1", icon: <Heading1 {...iconProps} />, before: "<h1>", after: "</h1>\n", placeholder: "Heading" },
   { label: "Heading 2", icon: <Heading2 {...iconProps} />, before: "<h2>", after: "</h2>\n", placeholder: "Heading" },
   { label: "Heading 3", icon: <Heading3 {...iconProps} />, before: "<h3>", after: "</h3>\n", placeholder: "Heading" },

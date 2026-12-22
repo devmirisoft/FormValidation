@@ -24,7 +24,10 @@ export default auth(async (req) => {
   const { pathname, search } = req.nextUrl;
   if (req.auth?.user?.id) {
     const user = req.auth.user;
-    const customerMatch = pathname !== "/customers/new" && /^\/customers\/([^/]+)(?:\/(?:edit|agreement))?$/.exec(pathname);
+    // The universal agreement editor is admin-only: a real 404 for everyone else.
+    const universal = /^\/customers\/agreement(?:\/|$)/.test(pathname);
+    if (universal && user.role !== "ADMIN") return NextResponse.rewrite(new URL("/404", req.url), { status: 404 });
+    const customerMatch = pathname !== "/customers/new" && !universal && /^\/customers\/([^/]+)(?:\/(?:edit|agreement))?$/.exec(pathname);
     if (customerMatch) {
       const id = customerMatch[1];
       const customer = /^[a-z0-9-]{1,64}$/i.test(id) && can(user, "customerMaster", "view") &&

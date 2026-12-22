@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { Building2, Plus, SearchX } from "lucide-react";
+import { Building2, FileText, Plus, SearchX } from "lucide-react";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
@@ -10,6 +10,7 @@ import { FilterActions, FilterCell, FiltersProvider, GlobalSearch, type FilterDe
 import { iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can, canSeeMoney } from "@/src/lib/permissions";
+import { isAgreementAdmin } from "@/src/modules/agreement/queries";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { StatusBadge } from "@/src/modules/customers/components/CustomerHeader";
 import { CUSTOMER_TYPES, PAYMENT_TERMS, STATUS_LABELS, TERMS_LABELS, TYPE_LABELS } from "@/src/modules/customers/options";
@@ -90,12 +91,20 @@ async function CustomersPage({ searchParams }: { searchParams: PageProps<"/custo
             {user.role === "STAFF" && user.staffLevel !== "NSM" ? "Customers assigned to you and your team." : "All customers."}
           </p>
         </div>
-        {canCreate && (
-          <Link href="/customers/new" className={buttonClass("primary")}>
-            <Plus {...iconProps} />
-            New customer
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {isAgreementAdmin(user) && (
+            <Link href="/customers/agreement" className={buttonClass("secondary")}>
+              <FileText {...iconProps} />
+              Agreement
+            </Link>
+          )}
+          {canCreate && (
+            <Link href="/customers/new" className={buttonClass("primary")}>
+              <Plus {...iconProps} />
+              New customer
+            </Link>
+          )}
+        </div>
       </div>
 
       <FiltersProvider
