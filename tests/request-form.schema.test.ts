@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { draftSchema, issuesToErrors, readDraft, sectionOf, submitSchema } from "../src/modules/request-form/schema";
 
 const valid = {
-  dealer: { id: "c1", code: "OMC-0001", name: "Sabarmati", address: "Plot 14", salesRep: { name: "Neha", level: "SM" } },
+  customer: { id: "c1", code: "OMC-0001", name: "Sabarmati", address: "Plot 14", salesRep: { name: "Neha", level: "SM" } },
   studies: { selected: ["ADSORPTION", "INTEGRITY"], integrityTests: ["BUBBLE_POINT"], remarks: null },
   filter: {
     membraneType: "PES – Hydrophilic",
@@ -46,12 +46,10 @@ const patch = (section: keyof typeof valid, change: object) => ({
   [section]: { ...(valid[section] as object), ...change },
 });
 
-test("older request snapshots retain the original dealer facts", () => {
-  const { dealer, ...fields } = valid;
-  const legacy = { ...fields, customer: dealer };
-  assert.deepEqual(readDraft(legacy).dealer, dealer);
-  assert.equal(readDraft({ ...legacy, dealer: null }).dealer, null);
-  assert.equal("dealer" in legacy, false);
+test("older request snapshots retain the original customer facts", () => {
+  const { customer, ...fields } = valid;
+  assert.deepEqual(readDraft({ ...fields, customer }).customer, customer);
+  assert.equal(readDraft({ ...fields, customer: null }).customer, null);
 });
 
 test("a draft saves with every field empty", () => {
@@ -64,7 +62,7 @@ test("a draft saves with every field empty", () => {
 
 test("submitting an empty form lists errors in every section", () => {
   const sections = new Set(Object.keys(errorsFor({})).map(sectionOf));
-  assert.deepEqual([...sections].sort(), ["dealer", "disposition", "filter", "filtration", "product", "signatories", "studies"]);
+  assert.deepEqual([...sections].sort(), ["customer", "disposition", "filter", "filtration", "product", "signatories", "studies"]);
 });
 
 test("split filtration time keeps incomplete draft inputs and normalizes valid submissions", () => {

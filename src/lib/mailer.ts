@@ -35,6 +35,11 @@ export function sendSignatureRequestEmail(to: Recipient, rawToken: string, reque
   return deliver(to, `Please sign filter validation request ${requestNo}`, `${appUrl()}/sign/${rawToken}\n\nThis signing link is valid for 72 hours.`, true);
 }
 
+/** An in-app notification, also by email. `href` is an app path. */
+export function sendNoticeEmail(to: Recipient, title: string, body: string | null, href: string): Promise<void> {
+  return deliver(to, title, [body, `${appUrl()}${href}`].filter(Boolean).join("\n\n"));
+}
+
 export function sendSignCodeEmail(to: Recipient, code: string, requestNo: string): Promise<void> {
   return deliver(to, `Your code to sign ${requestNo}`, `Your one-time code is ${code}. It expires in 10 minutes.`, true);
 }

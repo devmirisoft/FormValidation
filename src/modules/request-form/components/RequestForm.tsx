@@ -9,11 +9,11 @@ import { iconProps, sectionHeading, textLink } from "@/src/components/ui/styles"
 import { formatDate, formatDateTime } from "@/src/modules/dashboard/admin/types";
 import { addCustomOption, saveDraft, submitRequest, uploadRequestFile } from "../actions";
 import { FILTRATION_PARAMS, SECTIONS, sectionAnchor, type SectionKey } from "../options";
-import type { DealerOption } from "../queries";
+import type { CustomerOption } from "../queries";
 import { fieldId, issuesToErrors, sectionOf, submitSchema, type RequestDraft } from "../schema";
 import { Section } from "./SectionNav";
 import { RequestFormHeader } from "./RequestFormHeader";
-import { DealerDetails } from "./sections/DealerDetails";
+import { CustomerDetails } from "./sections/CustomerDetails";
 import { DrugDisposition } from "./sections/DrugDisposition";
 import type { Errors, ObjectSection } from "./sections/fields";
 import { FilterDetails } from "./sections/FilterDetails";
@@ -30,18 +30,18 @@ export function RequestForm({
   project,
   initial,
   revisionNotice,
-  dealers,
-  dealerId: initialDealerId,
-  canChangeDealer,
+  customers,
+  customerId: initialCustomerId,
+  canChangeCustomer,
   membraneOptions,
   submitLabel,
 }: {
   project?: { id: string; number: string; createdAt: string; revisionId: string; revisionNo: number; savedAt: string };
   initial: RequestDraft;
   revisionNotice?: ReactNode;
-  dealers: DealerOption[];
-  dealerId: string;
-  canChangeDealer: boolean;
+  customers: CustomerOption[];
+  customerId: string;
+  canChangeCustomer: boolean;
   membraneOptions: string[];
   submitLabel: string;
 }) {
@@ -49,7 +49,7 @@ export function RequestForm({
   // Stream the document immediately, then enable controls when React can retain their edits.
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [v, setV] = useState(initial);
-  const [dealerId, setDealerId] = useState(initialDealerId);
+  const [customerId, setCustomerId] = useState(initialCustomerId);
   // Every edit bumps `version`; a save records the version it sent, so typing during a save stays "unsaved".
   const [version, setVersion] = useState(0);
   const [savedVersion, setSavedVersion] = useState(0);
@@ -70,11 +70,11 @@ export function RequestForm({
   const [submitting, startSubmitting] = useTransition();
   const now = useNow();
 
-  const dealer = dealers.find((c) => c.id === dealerId) ?? null;
+  const customer = customers.find((c) => c.id === customerId) ?? null;
   const check = useMemo(() => {
-    const snapshot = dealer && { id: dealer.id, code: dealer.code, name: dealer.name, address: dealer.address, salesRep: dealer.salesRep };
-    return submitSchema.safeParse({ ...v, dealer: snapshot });
-  }, [v, dealer]);
+    const snapshot = customer && { id: customer.id, code: customer.code, name: customer.name, address: customer.address, salesRep: customer.salesRep };
+    return submitSchema.safeParse({ ...v, customer: snapshot });
+  }, [v, customer]);
   const live: Errors = check.success ? {} : issuesToErrors(check.error.issues);
   const errors: Errors = showErrors ? { ...live, ...serverErrors } : serverErrors;
   const bySection = groupBySection(errors);
@@ -90,9 +90,9 @@ export function RequestForm({
     };
 
   // Latest values for the autosave timer and the leave guard, which outlive a single render.
-  const latest = useRef({ v, dealerId, version, dirty, errors });
+  const latest = useRef({ v, customerId, version, dirty, errors });
   useEffect(() => {
-    latest.current = { v, dealerId, version, dirty, errors };
+    latest.current = { v, customerId, version, dirty, errors };
   });
 
   const target = useCallback(() => {
@@ -105,7 +105,7 @@ export function RequestForm({
     async (autosave: boolean) => {
       const snap = latest.current;
       try {
-        const res = await saveDraft({ target: target(), dealerId: snap.dealerId, data: snap.v, autosave });
+        const res = await saveDraft({ target: target(), customerId: snap.customerId, data: snap.v, autosave });
         if (res.ok) {
           savedAtRef.current = res.savedAt;
           setSavedAt(res.savedAt);
@@ -188,7 +188,7 @@ export function RequestForm({
     activeOperation.current = true;
     startSubmitting(async () => {
       try {
-        const res = await submitRequest({ target: target(), dealerId, data: v });
+        const res = await submitRequest({ target: target(), customerId, data: v });
         if (res.ok) {
           setSavedVersion(version);
           router.push(res.href);
@@ -243,7 +243,7 @@ export function RequestForm({
     try {
       const fd = new FormData();
       if (project) fd.set("projectId", project.id);
-      else fd.set("dealerId", dealerId);
+      else fd.set("customerId", customerId);
       fd.set("kind", kind);
       fd.set("file", file);
       return await uploadRequestFile(fd);
@@ -290,14 +290,14 @@ export function RequestForm({
           )}
 
           <fieldset aria-label="Request details" className="min-w-0" disabled={!ready || submitting || documentPending || (!project && saving)}>
-          <Section id="dealer" first>
-            <DealerDetails
-              options={dealers}
-              dealerId={dealerId}
-              canChange={canChangeDealer}
-              error={errors.dealer}
+          <Section id="customer" first>
+            <CustomerDetails
+              options={customers}
+              customerId={customerId}
+              canChange={canChangeCustomer}
+              error={errors.customer}
               onChange={(id) => {
-                setDealerId(id);
+                setCustomerId(id);
                 setV((prev) => ({ ...prev, signatories: prev.signatories.map((s) => s.contactId ? { name: null, designation: null, email: null, contactId: null } : s) }));
                 touch();
               }}
@@ -332,7 +332,7 @@ export function RequestForm({
                 touch();
               }}
               errors={errors}
-              contacts={dealer?.contacts ?? []}
+              contacts={customer?.contacts ?? []}
             />
           </Section>
           </fieldset>

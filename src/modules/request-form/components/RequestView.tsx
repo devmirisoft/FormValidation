@@ -15,9 +15,9 @@ import {
   formatMinutes,
   formatTime24,
 } from "../options";
-import type { DealerSnapshot, FileRef, RequestDraft } from "../schema";
+import type { CustomerSnapshot, FileRef, RequestDraft } from "../schema";
 import { Section } from "./SectionNav";
-import { DealerFacts } from "./sections/DealerDetails";
+import { CustomerFacts } from "./sections/CustomerDetails";
 
 export type SignatoryRecord = { id: string; name: string; designation: string; email: string; otpVerifiedAt: Date | null };
 
@@ -57,13 +57,13 @@ export const paramValue = (key: (typeof FILTRATION_PARAMS)[number]["key"], n: nu
 /** Read-only revision, same section layout as the form (ui_design.md: values as text). Server component. */
 export function RequestView({
   data,
-  dealer,
+  customer,
   signatories,
   fileHref,
   signatoryAction,
 }: {
   data: RequestDraft;
-  dealer: DealerSnapshot;
+  customer: CustomerSnapshot;
   /** Signature rows once the revision went out for signature; null before that. */
   signatories: SignatoryRecord[] | null;
   /** Link for an attachment, or null where files can't be opened (public signing page). */
@@ -75,8 +75,8 @@ export function RequestView({
 
   return (
     <div className="min-w-0 max-w-3xl">
-      <Section id="dealer" first>
-        <DealerFacts dealer={dealer} />
+      <Section id="customer" first>
+        <CustomerFacts customer={customer} />
       </Section>
 
       <Section id="studies">

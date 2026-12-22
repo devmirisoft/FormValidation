@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { iconProps, pageSubtitle, sectionHeading, textLink } from "@/src/components/ui/styles";
-import { Loading } from "@/src/modules/dealers/components/Loading";
+import { Loading } from "@/src/modules/customers/components/Loading";
 import { RevisionHistory } from "@/src/modules/request-form/components/RevisionHistory";
 import { loadProject } from "@/src/modules/request-form/queries";
 

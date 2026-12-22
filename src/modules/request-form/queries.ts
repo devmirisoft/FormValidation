@@ -3,19 +3,19 @@ import type { Prisma, ProjectStage, RequestStatus } from "@/src/generated/prisma
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
-import { dealerScopeWhere, type ScopeUser } from "@/src/lib/scope";
-import { DESIGNATION_LABELS } from "@/src/modules/dealers/options";
+import { customerScopeWhere, type ScopeUser } from "@/src/lib/scope";
+import { DESIGNATION_LABELS } from "@/src/modules/customers/options";
 import { FILTER_TYPES, MEMBRANE_TYPES, PROJECT_STAGES, REQUEST_STATUSES, type FilterType } from "./options";
-import type { DealerSnapshot } from "./schema";
+import type { CustomerSnapshot } from "./schema";
 
-/** Projects `user` may see: those of dealers in their scope. Every project read goes through this. */
+/** Projects `user` may see: those of customers in their scope. Every project read goes through this. */
 export async function projectScopeWhere(user: ScopeUser): Promise<Prisma.ProjectWhereInput> {
-  return { dealer: await dealerScopeWhere(user) };
+  return { customer: await customerScopeWhere(user) };
 }
 
-export const dealerSelect = {
+export const customerSelect = {
   id: true,
-  dealerCode: true,
+  customerCode: true,
   name: true,
   addressLine1: true,
   addressLine2: true,
@@ -26,10 +26,10 @@ export const dealerSelect = {
   status: true,
   assignedStaffId: true,
   assignedStaff: { select: { name: true, staffLevel: true } },
-} satisfies Prisma.DealerSelect;
+} satisfies Prisma.CustomerSelect;
 
 const projectInclude = {
-  dealer: { select: dealerSelect },
+  customer: { select: customerSelect },
   requestForm: {
     include: {
       revisions: {
@@ -72,41 +72,41 @@ export const loadProject = cache(async (id: string) => {
   return project ? { user, project } : null;
 });
 
-export function formatAddress(c: Pick<ProjectDetail["dealer"], "addressLine1" | "addressLine2" | "city" | "state" | "postalCode" | "country">) {
+export function formatAddress(c: Pick<ProjectDetail["customer"], "addressLine1" | "addressLine2" | "city" | "state" | "postalCode" | "country">) {
   return [c.addressLine1, c.addressLine2, c.city, `${c.state} ${c.postalCode}`.trim(), c.country].filter(Boolean).join(", ");
 }
 
-export function toSnapshot(c: ProjectDetail["dealer"]): DealerSnapshot {
+export function toSnapshot(c: ProjectDetail["customer"]): CustomerSnapshot {
   return {
     id: c.id,
-    code: c.dealerCode,
+    code: c.customerCode,
     name: c.name,
     address: formatAddress(c),
     salesRep: { name: c.assignedStaff.name, level: c.assignedStaff.staffLevel },
   };
 }
 
-export type DealerOption = DealerSnapshot & {
+export type CustomerOption = CustomerSnapshot & {
   contacts: { id: string; name: string; designation: string; email: string }[];
 };
 
 /**
- * Active dealers `user` may choose (plus `include`, e.g. the request's current dealer even if inactive),
- * with active contacts for the signatory picker. `only` limits it to that one dealer.
+ * Active customers `user` may choose (plus `include`, e.g. the request's current customer even if inactive),
+ * with active contacts for the signatory picker. `only` limits it to that one customer.
  */
-export async function listDealerOptions(user: ScopeUser, opts: { include?: string; only?: string } = {}): Promise<DealerOption[]> {
-  const which: Prisma.DealerWhereInput = opts.only
+export async function listCustomerOptions(user: ScopeUser, opts: { include?: string; only?: string } = {}): Promise<CustomerOption[]> {
+  const which: Prisma.CustomerWhereInput = opts.only
     ? { id: opts.only }
     : { OR: [{ status: "ACTIVE" }, ...(opts.include ? [{ id: opts.include }] : [])] };
-  const rows = await db.dealer.findMany({
-    where: { AND: [await dealerScopeWhere(user), which] },
+  const rows = await db.customer.findMany({
+    where: { AND: [await customerScopeWhere(user), which] },
     orderBy: { name: "asc" },
     select: {
-      ...dealerSelect,
+      ...customerSelect,
       contacts: { where: { isActive: true }, orderBy: { priority: "asc" }, select: { id: true, name: true, designation: true, designationOther: true, email: true } },
     },
   });
-  // ponytail: loads every in-scope dealer with contacts; switch to a search-as-you-type picker past a few hundred.
+  // ponytail: loads every in-scope customer with contacts; switch to a search-as-you-type picker past a few hundred.
   return rows.map((c) => ({
     ...toSnapshot(c),
     contacts: c.contacts.map((k) => ({
@@ -125,27 +125,27 @@ export async function listMembraneOptions(): Promise<string[]> {
 }
 
 /**
- * Dealer revisions are approved by the dealer's assigned staff, anyone above them in the chain, or an admin.
- * For STAFF that is exactly "the dealer is in my scope" (scope = me + everyone below me).
+ * Customer revisions are approved by the customer's assigned staff, anyone above them in the chain, or an admin.
+ * For STAFF that is exactly "the customer is in my scope" (scope = me + everyone below me).
  */
-export async function canApproveRevision(user: ScopeUser, dealerId: string): Promise<boolean> {
+export async function canApproveRevision(user: ScopeUser, customerId: string): Promise<boolean> {
   if (user.role === "ADMIN") return true;
   if (user.role !== "STAFF") return false;
-  const hit = await db.dealer.findFirst({ where: { AND: [await dealerScopeWhere(user), { id: dealerId }] }, select: { id: true } });
+  const hit = await db.customer.findFirst({ where: { AND: [await customerScopeWhere(user), { id: customerId }] }, select: { id: true } });
   return !!hit;
 }
 
 // ─── List (/projects) ────────────────────────────────────────────────────────
 
 export const PAGE_SIZE = 25;
-export const SORT_KEYS = ["number", "dealer", "product", "created", "updated"] as const;
+export const SORT_KEYS = ["number", "customer", "product", "created", "updated"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export type ProjectFilters = {
-  /** Global search: request no., dealer or test product. */
+  /** Global search: request no., customer or test product. */
   q: string;
   number: string;
-  dealer: string;
+  customer: string;
   product: string;
   filterType: FilterType | "";
   status: RequestStatus | "";
@@ -157,7 +157,7 @@ export type ProjectFilters = {
 
 const ORDER: Record<SortKey, (dir: "asc" | "desc") => Prisma.ProjectOrderByWithRelationInput[]> = {
   number: (dir) => [{ number: dir }],
-  dealer: (dir) => [{ dealer: { name: dir } }, { number: "desc" }],
+  customer: (dir) => [{ customer: { name: dir } }, { number: "desc" }],
   product: (dir) => [{ testProductName: { sort: dir, nulls: "last" } }, { number: "desc" }],
   created: (dir) => [{ createdAt: dir }],
   updated: (dir) => [{ updatedAt: dir }],
@@ -173,7 +173,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
   return {
     q: str(sp.q),
     number: str(sp.number),
-    dealer: str(sp.dealer ?? sp.customer), // accept saved filters from before the rename
+    customer: str(sp.customer ?? sp.customer), // accept saved filters from before the rename
     product: str(sp.product),
     filterType: pick(sp.filterType, FILTER_TYPES),
     status: pick(sp.status, REQUEST_STATUSES),
@@ -190,10 +190,10 @@ export async function listProjects(user: ScopeUser, f: ProjectFilters) {
     AND: [
       await projectScopeWhere(user),
       f.q
-        ? { OR: [{ number: contains(f.q) }, { dealer: { name: contains(f.q) } }, { testProductName: contains(f.q) }] }
+        ? { OR: [{ number: contains(f.q) }, { customer: { name: contains(f.q) } }, { testProductName: contains(f.q) }] }
         : {},
       f.number ? { number: contains(f.number) } : {},
-      f.dealer ? { dealer: { name: contains(f.dealer) } } : {},
+      f.customer ? { customer: { name: contains(f.customer) } } : {},
       f.product ? { testProductName: contains(f.product) } : {},
       f.filterType ? { filterType: f.filterType } : {},
       f.status ? { requestForm: { status: f.status } } : {},
@@ -215,7 +215,7 @@ export async function listProjects(user: ScopeUser, f: ProjectFilters) {
         filterType: true,
         createdAt: true,
         updatedAt: true,
-        dealer: { select: { name: true } },
+        customer: { select: { name: true } },
         requestForm: { select: {
           status: true,
           currentRevision: { select: { revisionNo: true } },
@@ -227,7 +227,7 @@ export async function listProjects(user: ScopeUser, f: ProjectFilters) {
   return { rows, total };
 }
 
-/** Dealer revisions waiting for `user`'s decision (same rule as canApproveRevision: admins, or staff whose scope holds the dealer). */
+/** Customer revisions waiting for `user`'s decision (same rule as canApproveRevision: admins, or staff whose scope holds the customer). */
 export async function listPendingRevisions(user: ScopeUser) {
   if (user.role !== "ADMIN" && user.role !== "STAFF") return [];
   const projects = await db.project.findMany({
@@ -236,7 +236,7 @@ export async function listPendingRevisions(user: ScopeUser) {
     select: {
       id: true,
       number: true,
-      dealer: { select: { name: true, dealerCode: true } },
+      customer: { select: { name: true, customerCode: true } },
       requestForm: {
         select: {
           revisions: {

@@ -13,13 +13,17 @@ export type FilterDef = { name: string; label: string; options?: { value: string
 type Ctx = {
   values: Record<string, string>;
   set: (name: string, value: string, opts?: { debounce?: boolean }) => void;
+  /** Several values in one URL update (e.g. a range key with its from/to dates). */
+  setMany: (changes: Record<string, string>) => void;
   clear: () => void;
+  /** True while the filtered page is loading; keep the old results on screen, dimmed. */
   pending: boolean;
 };
 
 const FiltersContext = createContext<Ctx | null>(null);
 
-function useFilters(): Ctx {
+/** The filter state of the nearest <FiltersProvider>, for custom filter controls. */
+export function useFilters(): Ctx {
   const ctx = use(FiltersContext);
   if (!ctx) throw new Error("Filter controls must be inside <FiltersProvider>");
   return ctx;
@@ -81,6 +85,11 @@ export function FiltersProvider({
       window.clearTimeout(timer.current);
       if (opts?.debounce) timer.current = window.setTimeout(() => push(next), 300);
       else push(next);
+    },
+    setMany: (changes) => {
+      const next = { ...values, ...changes };
+      setValues(next);
+      push(next);
     },
     clear: () => {
       const next = Object.fromEntries(Object.keys(values).map((k) => [k, ""]));

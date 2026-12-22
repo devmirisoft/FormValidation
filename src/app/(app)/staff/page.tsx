@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { Pencil, Plus, SearchX, Users } from "lucide-react";
+import { MapIcon, Pencil, Plus, SearchX, Users } from "lucide-react";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
@@ -10,8 +10,9 @@ import { FilterActions, FilterCell, FiltersProvider, type FilterDef } from "@/sr
 import { caption, iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import type { Gender, UserStatus } from "@/src/generated/prisma/enums";
 import { getCurrentUser } from "@/src/lib/auth";
+import { REGION_LABELS, SALES_REGIONS } from "@/src/lib/territory";
 import { can, ROLE_LABELS, STAFF_LEVEL_LABELS, type Role, type StaffLevel } from "@/src/lib/permissions";
-import { PageLoading } from "@/src/modules/dealers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import {
   GENDERS,
   PAGE_SIZE,
@@ -31,7 +32,7 @@ export default function Page(props: PageProps<"/staff">) {
   );
 }
 
-const FILTER_KEYS = ["name", "email", "role", "city", "state", "gender", "status", "reportsTo"] as const;
+const FILTER_KEYS = ["name", "email", "role", "region", "city", "state", "gender", "status", "reportsTo"] as const;
 
 const GENDER_LABELS: Record<Gender, string> = { MALE: "Male", FEMALE: "Female", OTHER: "Other" };
 const STATUS_LABELS: Record<UserStatus, string> = { INVITED: "Invited", ACTIVE: "Active", DEACTIVATED: "Deactivated" };
@@ -47,8 +48,9 @@ async function StaffPage({ searchParams }: { searchParams: PageProps<"/staff">["
 
   const filters = parseStaffFilters(await searchParams);
   const { rows, total } = await listStaff(user, filters);
-  const canCreate = can(user, "staffMaster", "create");
-  const canEdit = can(user, "staffMaster", "edit");
+  // Admin only, whatever the matrix says (modules/staff/actions.ts saveStaff).
+  const canCreate = user.role === "ADMIN";
+  const canEdit = canCreate;
   const filtered = FILTER_KEYS.some((k) => filters[k] !== "");
   const hrefFor = (page: number) => `/staff?${query(filters, { page })}`;
   if (rows.length === 0 && total > 0) redirect(hrefFor(Math.ceil(total / PAGE_SIZE)));
@@ -57,6 +59,7 @@ async function StaffPage({ searchParams }: { searchParams: PageProps<"/staff">["
     name: { name: "name", label: "Name" },
     email: { name: "email", label: "Email" },
     role: { name: "role", label: "Role", options: ROLE_FILTERS.map((r) => ({ value: r, label: r === "ADMIN" || r === "QC_HEAD" ? ROLE_LABELS[r] : STAFF_LEVEL_LABELS[r] })) },
+    region: { name: "region", label: "Region", options: SALES_REGIONS.map((r) => ({ value: r, label: REGION_LABELS[r] })) },
     city: { name: "city", label: "City" },
     state: { name: "state", label: "State" },
     gender: { name: "gender", label: "Gender", options: GENDERS.map((g) => ({ value: g, label: GENDER_LABELS[g] })) },
@@ -80,10 +83,16 @@ async function StaffPage({ searchParams }: { searchParams: PageProps<"/staff">["
           <p className={`mt-1 ${pageSubtitle}`}>Internal users, their teams and who they report to.</p>
         </div>
         {canCreate && (
-          <Link href="/staff/new" className={buttonClass("primary")}>
-            <Plus {...iconProps} />
-            Add staff
-          </Link>
+          <div className="flex gap-2">
+            <Link href="/staff/regions" className={buttonClass("secondary")}>
+              <MapIcon {...iconProps} />
+              Regions
+            </Link>
+            <Link href="/staff/new" className={buttonClass("primary")}>
+              <Plus {...iconProps} />
+              Add staff
+            </Link>
+          </div>
         )}
       </div>
 
@@ -110,7 +119,7 @@ async function StaffPage({ searchParams }: { searchParams: PageProps<"/staff">["
               <EmptyState
                 icon={Users}
                 title="No staff yet"
-                description={canCreate ? "Add staff to assign dealers and requests." : "Your team will show up here."}
+                description={canCreate ? "Add staff to assign customers and requests." : "Your team will show up here."}
                 action={canCreate ? <Link href="/staff/new" className={buttonClass("secondary")}>Add staff</Link> : undefined}
               />
             )
@@ -120,6 +129,7 @@ async function StaffPage({ searchParams }: { searchParams: PageProps<"/staff">["
             { ...column("name"), header: "Name", cell: (r) => <span className="font-medium text-slate-900">{r.name}</span> },
             { ...column("email"), header: "Email", cell: (r) => r.email },
             { ...column("role"), header: "Role", cell: (r) => <Badge dot={false}>{roleText(r.role, r.staffLevel)}</Badge> },
+            { ...column("region"), header: "Region", cell: (r) => (r.region ? REGION_LABELS[r.region] : none) },
             { ...column("city"), header: "City", cell: (r) => r.city ?? none },
             { ...column("state"), header: "State", cell: (r) => r.state ?? none },
             { ...column("gender"), header: "Gender", cell: (r) => (r.gender ? GENDER_LABELS[r.gender] : none) },

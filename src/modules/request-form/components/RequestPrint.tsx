@@ -20,7 +20,7 @@ import {
   formatTime24,
   revisionLabel,
 } from "../options";
-import type { DealerSnapshot, RequestDraft } from "../schema";
+import type { CustomerSnapshot, RequestDraft } from "../schema";
 import { paramValue, type SignatoryRecord } from "./RequestView";
 
 /**
@@ -33,7 +33,7 @@ export function RequestPrint({
   isDraft,
   dates,
   data,
-  dealer,
+  customer,
   signatories,
   membraneOptions,
 }: {
@@ -42,16 +42,16 @@ export function RequestPrint({
   isDraft: boolean;
   dates: { created: Date; submitted: Date | null; signed: Date | null };
   data: RequestDraft;
-  dealer: DealerSnapshot;
+  customer: CustomerSnapshot;
   signatories: SignatoryRecord[] | null;
   membraneOptions: string[];
 }) {
   const { studies: s, filter: f, product: p, filtration: t, disposition: d } = data;
   // The official printed request keeps the terminology on Omsons' original form.
-  const paperTitles = { dealer: "Details of the customer", signatories: "Signatories (customer)" };
+  const paperTitles = { customer: "Details of the customer", signatories: "Signatories (customer)" };
   const title = (i: number) => {
     const section = SECTIONS[i];
-    const label = section.key === "dealer" || section.key === "signatories" ? paperTitles[section.key] : section.title;
+    const label = section.key === "customer" || section.key === "signatories" ? paperTitles[section.key] : section.title;
     return `${i + 1}. ${label}`;
   };
   const membranes = f.membraneType && !membraneOptions.includes(f.membraneType) ? [...membraneOptions, f.membraneType] : membraneOptions;
@@ -100,11 +100,11 @@ export function RequestPrint({
         <div className="space-y-5">
         <Part title={title(0)}>
           <Grid>
-            <Row label="Name of the Organization">{dealer.name}</Row>
-            <Row label="Address of the Organization">{dealer.address}</Row>
+            <Row label="Name of the Organization">{customer.name}</Row>
+            <Row label="Address of the Organization">{customer.address}</Row>
             <Row label="Customer Code / (Sales Representative)">
-              {dealer.code}
-              {dealer.salesRep && ` / (${dealer.salesRep.name}${dealer.salesRep.level ? `, ${dealer.salesRep.level}` : ""})`}
+              {customer.code}
+              {customer.salesRep && ` / (${customer.salesRep.name}${customer.salesRep.level ? `, ${customer.salesRep.level}` : ""})`}
             </Row>
           </Grid>
         </Part>

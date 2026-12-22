@@ -1,3 +1,5 @@
+import type { BarDatum } from "@/src/components/ui/BarChart";
+
 export const STAGES = [
   "REQUEST",
   "QUOTED",
@@ -32,7 +34,7 @@ export type DateRange = {
 };
 
 export type ActionItem = {
-  key: "edits" | "payments" | "stuck" | "drugRejected" | "invited";
+  key: "edits" | "payments" | "stuck" | "drugRejected" | "invited" | "agreementsAwaiting" | "agreementChanges" | "agreementsToSign";
   label: string;
   count: number;
   href: string;
@@ -55,13 +57,7 @@ export type MoneySummaryData = {
   overdueInvoices: number;
 };
 
-export type BarDatum = {
-  label: string;
-  /** Optional compact axis label (e.g. "Mar" for "Mar 2026"). */
-  shortLabel?: string;
-  value: number;
-  href: string;
-};
+export type { BarDatum };
 
 export type DashboardCharts = {
   byStage: BarDatum[];
@@ -73,7 +69,7 @@ export type DashboardCharts = {
 export type EtaRiskRow = {
   projectId: string;
   requestNo: string;
-  dealer: string;
+  customer: string;
   stage: Stage;
   eta: Date;
   /** Negative = days past ETA. */

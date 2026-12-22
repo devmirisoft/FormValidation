@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { connection } from "next/server";
+import { BarChart } from "@/src/components/ui/BarChart";
 import { StatTile } from "@/src/components/ui/StatTile";
 import { caption, pageSubtitle, pageTitle, sectionHeading } from "@/src/components/ui/styles";
 import {
@@ -10,15 +11,14 @@ import {
   getMoneySummary,
   getRecentActivity,
 } from "../queries";
-import { formatDate, formatPercent, periodQuery } from "../types";
+import { formatDate, formatPercent, periodQuery, type ActionItem } from "../types";
 import { ActionQueue } from "./ActionQueue";
 import { ActivityFeed } from "./ActivityFeed";
-import { BarChart } from "./BarChart";
 import { DateRangeFilter, resolveRange } from "./DateRangeFilter";
 import { EtaRiskTable } from "./EtaRiskTable";
 import { MoneySummary } from "./MoneySummary";
 
-function Section({ title, scope, children }: { title: string; scope?: string; children: ReactNode }) {
+export function Section({ title, scope, children }: { title: string; scope?: string; children: ReactNode }) {
   return (
     <section className="mt-10">
       <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -31,9 +31,12 @@ function Section({ title, scope, children }: { title: string; scope?: string; ch
 }
 
 export async function AdminDashboard({
+  extraActions = [],
   searchParams,
 }: {
   searchParams: Record<string, string | string[] | undefined>;
+  /** Real counts from other modules (agreements), shown after the queue items. */
+  extraActions?: ActionItem[];
 }) {
   // Everything below reads the clock; keep it out of the (partial) prerender.
   await connection();
@@ -62,7 +65,7 @@ export async function AdminDashboard({
       </header>
 
       <Section title="Action queue" scope="As of today">
-        <ActionQueue items={actions} />
+        <ActionQueue items={[...actions, ...extraActions]} />
       </Section>
 
       <Section title="Projects" scope={periodLabel}>

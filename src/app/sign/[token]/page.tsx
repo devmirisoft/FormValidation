@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { CircleCheck, LinkIcon } from "lucide-react";
 import { EmptyState } from "@/src/components/ui/EmptyState";
 import { card, iconProps, pageSubtitle, pageTitle, sectionHeading } from "@/src/components/ui/styles";
-import { Loading } from "@/src/modules/dealers/components/Loading";
+import { Loading } from "@/src/modules/customers/components/Loading";
 import { RequestView, signedText } from "@/src/modules/request-form/components/RequestView";
 import { revisionLabel } from "@/src/modules/request-form/options";
 import { readDraft } from "@/src/modules/request-form/schema";
@@ -64,7 +64,7 @@ async function Sign({ params }: { params: PageProps<"/sign/[token]">["params"] }
       <div className="mb-8">
         <h1 className={`${pageTitle} tabular-nums`}>Sign request {project.number}</h1>
         <p className={`mt-1 ${pageSubtitle}`}>
-          Filter validation request · {revisionLabel(rev.revisionNo)} · {data.dealer?.name ?? project.dealer.name}
+          Filter validation request · {revisionLabel(rev.revisionNo)} · {data.customer?.name ?? project.customer.name}
         </p>
       </div>
 
@@ -85,7 +85,7 @@ async function Sign({ params }: { params: PageProps<"/sign/[token]">["params"] }
       </section>
 
       <p className="mb-6 text-sm text-slate-500">Read the request below before you sign. Attachments are listed by name.</p>
-      {data.dealer && <RequestView data={data} dealer={data.dealer} signatories={rev.signatories} />}
+      {data.customer && <RequestView data={data} customer={data.customer} signatories={rev.signatories} />}
     </>
   );
 }

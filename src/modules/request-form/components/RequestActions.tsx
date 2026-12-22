@@ -8,11 +8,11 @@ import { Dialog } from "@/src/components/ui/Dialog";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { iconProps, input } from "@/src/components/ui/styles";
-import { dangerButton, useAction } from "@/src/modules/dealers/components/ActionButtons";
+import { dangerButton, useAction } from "@/src/modules/customers/components/ActionButtons";
 import { approveRevision, cancelRequest, rejectRevision, resendSignatureLink, startRevision, type ActionResult } from "../actions";
 
 /** Button that opens a dialog asking for a reason, then runs the action. */
-function ReasonButton({
+export function ReasonButton({
   label,
   icon,
   variant = "secondary",
@@ -30,7 +30,7 @@ function ReasonButton({
   title: string;
   description: string;
   fieldLabel: string;
-  fieldKey: "reason" | "note";
+  fieldKey: string;
   confirmLabel: string;
   danger?: boolean;
   run: (text: string) => Promise<ActionResult | undefined>;

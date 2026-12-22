@@ -3,13 +3,15 @@ import { db } from "../src/lib/db";
 import { hash, validatePasswordStrength } from "../src/lib/password";
 import { findManager } from "../src/modules/staff/queries";
 import { userSchema } from "../src/modules/staff/schema";
-import { nextDealerCode } from "../src/modules/dealers/code";
-import { contactsSchema, dealerSchema } from "../src/modules/dealers/schema";
+import { nextCustomerCode } from "../src/modules/customers/code";
+import { contactsSchema, customerSchema } from "../src/modules/customers/schema";
 import type { Prisma, RequestStatus } from "../src/generated/prisma/client";
 import { nextProjectNumber } from "../src/modules/request-form/numbering";
 import { SCHEMA_VERSION } from "../src/modules/request-form/options";
 import { draftSchema, submitSchema, type RequestDraft } from "../src/modules/request-form/schema";
 import { createSignatories, inTx } from "../src/modules/request-form/signing";
+import { sanitizeAgreementHtml } from "../src/modules/agreement/html";
+import { defaultSignatories, nextAgreementNumber } from "../src/modules/agreement/queries";
 
 const validateUser = userSchema(findManager);
 
@@ -31,7 +33,7 @@ async function upsertUser(input: Record<string, unknown>, password: string): Pro
       role: user.role,
       staffLevel: user.staffLevel,
       reportsToId: user.reportsToId,
-      dealerId: user.dealerId,
+      customerId: user.customerId,
       status: "ACTIVE",
       passwordHash: await hash(password),
     },
@@ -52,7 +54,7 @@ async function seedAdmin(): Promise<string> {
   );
 }
 
-/** Development only: one NSM → RSM → ASM → SM chain, a QC Head and a dealer user. */
+/** Development only: one NSM → RSM → ASM → SM chain, a QC Head and a customer user. */
 async function seedDevUsers(adminId: string) {
   const password = process.env.DEV_USER_PASSWORD;
   if (!password) {
@@ -69,10 +71,10 @@ async function seedDevUsers(adminId: string) {
   const sm = await staff("Neha Kulkarni", "sm.dev", "SM", asm);
   await upsertUser({ name: "Anil Sharma", username: "qchead.dev", email: "qchead.dev@example.test", role: "QC_HEAD" }, password);
 
-  // A second region, so scope can be checked: rsm2's dealers are invisible to the rsm.dev branch.
+  // A second region, so scope can be checked: rsm2's customers are invisible to the rsm.dev branch.
   const rsm2 = await staff("Arjun Desai", "rsm2.dev", "RSM", nsm);
 
-  console.log("Dev dealers:");
+  console.log("Dev customers:");
   const domestic = (name: string, gstin: string, state: string, city: string, postalCode: string, addressLine1: string) => ({
     name, type: "DOMESTIC", gstin, pan: gstin.slice(2, 12), state, city, postalCode, addressLine1,
   });
@@ -82,7 +84,7 @@ async function seedDevUsers(adminId: string) {
     name, designation, phone, email, isDecisionMaker,
   });
 
-  const sabarmati = await seedDealer(adminId, {
+  const sabarmati = await seedCustomer(adminId, {
     ...domestic("Sabarmati Lifesciences Pvt. Ltd.", "24AAKCS4821M1Z3", "Gujarat", "Ahmedabad", "382445", "Plot 14, GIDC Phase II"),
     ...credit("500000", 30),
     assignedStaffId: sm,
@@ -90,26 +92,26 @@ async function seedDevUsers(adminId: string) {
     contact("Kiran Patel", "QC", "+919824012345", "customer.dev@example.test", true),
     contact("Meera Shah", "PURCHASE", "+919824054321", "purchase@sabarmati.example.test"),
   ]);
-  await seedDealer(adminId, {
+  await seedCustomer(adminId, {
     ...domestic("Aarav Biologics Pvt. Ltd.", "06AABCA1234F1Z5", "Haryana", "Gurugram", "122002", "Sector 18, Udyog Vihar"),
     ...advance,
     assignedStaffId: asm,
   }, [contact("Rohit Malhotra", "PLANT_HEAD", "+919810011223", "rohit@aarav.example.test", true)]);
-  await seedDealer(adminId, {
+  await seedCustomer(adminId, {
     ...domestic("Medinova Pharma Ltd.", "03AAECM4321L1ZQ", "Punjab", "Mohali", "160055", "Phase 8, Industrial Area"),
     ...credit("1200000", 60),
     assignedStaffId: rsm,
   }, [contact("Harpreet Gill", "DIRECTOR", "+919876500011", "harpreet@medinova.example.test", true)]);
-  await seedDealer(adminId, {
+  await seedCustomer(adminId, {
     ...domestic("Sahyadri Injectables Pvt. Ltd.", "27AAFCS9876P1Z8", "Maharashtra", "Pune", "411019", "MIDC Bhosari, J Block"),
     ...credit("800000", 45),
     assignedStaffId: rsm2,
   }, [contact("Sneha Joshi", "PRODUCTION_HEAD", "+919822033445", "sneha@sahyadri.example.test", true)]);
-  await seedDealer(adminId, {
+  await seedCustomer(adminId, {
     name: "Nile Pharmaceuticals LLC", type: "INTERNATIONAL", country: "Egypt", state: "Cairo Governorate",
     city: "Cairo", postalCode: "11511", addressLine1: "12 El Tahrir Street", ...advance, assignedStaffId: sm,
   }, [contact("Omar Hassan", "FINANCE", "+20225551234", "omar@nilepharma.example.test", true)]);
-  await seedDealer(adminId, {
+  await seedCustomer(adminId, {
     name: "Kensington Biotech Ltd", type: "INTERNATIONAL", country: "United Kingdom", state: "Cambridgeshire",
     city: "Cambridge", postalCode: "CB4 0WS", addressLine1: "Cambridge Science Park, Milton Road",
     ...credit("2500000", 90), assignedStaffId: nsm,
@@ -119,55 +121,55 @@ async function seedDevUsers(adminId: string) {
 
   // Keep the pre-existing demo login address stable across the terminology change.
   const portalUserId = await upsertUser(
-    { name: "Kiran Patel", username: "customer.dev", email: "customer.dev@example.test", role: "DEALER", dealerId: sabarmati },
+    { name: "Kiran Patel", username: "customer.dev", email: "customer.dev@example.test", role: "CUSTOMER", customerId: sabarmati },
     password,
   );
-  await db.dealerContact.updateMany({
-    where: { dealerId: sabarmati, email: "customer.dev@example.test", portalUserId: null },
+  await db.customerContact.updateMany({
+    where: { customerId: sabarmati, email: "customer.dev@example.test", portalUserId: null },
     data: { portalUserId },
   });
 }
 
-/** Validates with the app's own dealer + contact schemas, then creates unless a dealer with that name exists. */
-async function seedDealer(adminId: string, input: Record<string, unknown>, contacts: Record<string, unknown>[]): Promise<string> {
-  const c = dealerSchema.parse({ dealerCode: null, ...input });
+/** Validates with the app's own customer + contact schemas, then creates unless a customer with that name exists. */
+async function seedCustomer(adminId: string, input: Record<string, unknown>, contacts: Record<string, unknown>[]): Promise<string> {
+  const c = customerSchema.parse({ customerCode: null, ...input });
   const list = contactsSchema.parse(contacts);
-  const existing = await db.dealer.findFirst({ where: { name: c.name }, select: { id: true, dealerCode: true } });
+  const existing = await db.customer.findFirst({ where: { name: c.name }, select: { id: true, customerCode: true } });
   if (existing) {
-    console.log(`  ${existing.dealerCode} ${c.name}: already exists, left unchanged`);
+    console.log(`  ${existing.customerCode} ${c.name}: already exists, left unchanged`);
     return existing.id;
   }
-  const data = { ...c, dealerCode: undefined };
+  const data = { ...c, customerCode: undefined };
   const created = await db.$transaction(async (tx) => {
-    const dealerCode = await nextDealerCode(tx);
-    const row = await tx.dealer.create({ data: { ...data, country: data.country ?? "", dealerCode, createdById: adminId } });
-    await tx.dealerContact.createMany({
-      data: list.map((ct, i) => ({ ...ct, id: undefined, dealerId: row.id, priority: i + 1 })),
+    const customerCode = await nextCustomerCode(tx);
+    const row = await tx.customer.create({ data: { ...data, country: data.country ?? "", customerCode, createdById: adminId } });
+    await tx.customerContact.createMany({
+      data: list.map((ct, i) => ({ ...ct, id: undefined, customerId: row.id, priority: i + 1 })),
     });
     await tx.auditLog.create({
-      data: { userId: adminId, action: "DEALER_CREATED", entity: "Dealer", entityId: row.id, meta: { dealerCode, name: row.name, source: "seed" } },
+      data: { userId: adminId, action: "CUSTOMER_CREATED", entity: "Customer", entityId: row.id, meta: { customerCode, name: row.name, source: "seed" } },
     });
     return row;
   });
-  console.log(`  ${created.dealerCode} ${created.name}: created`);
+  console.log(`  ${created.customerCode} ${created.name}: created`);
   return created.id;
 }
 
 // ─── Validation requests (development only) ──────────────────────────────────
 
-type SeedDealer = Awaited<ReturnType<typeof seedDealerRecord>>;
-const seedDealerRecord = (name: string) =>
-  db.dealer.findFirstOrThrow({
+type SeedCustomer = Awaited<ReturnType<typeof seedCustomerRecord>>;
+const seedCustomerRecord = (name: string) =>
+  db.customer.findFirstOrThrow({
     where: { name },
     include: { assignedStaff: true, contacts: { where: { isActive: true }, orderBy: { priority: "asc" } } },
   });
 
 /** A complete request for `c` (validated with the app's submitSchema). `change` tweaks sections. */
-function sampleRequest(c: SeedDealer, signers: { name: string; designation: string; email: string }[], change: Record<string, object> = {}): RequestDraft {
+function sampleRequest(c: SeedCustomer, signers: { name: string; designation: string; email: string }[], change: Record<string, object> = {}): RequestDraft {
   const base = {
-    dealer: {
+    customer: {
       id: c.id,
-      code: c.dealerCode,
+      code: c.customerCode,
       name: c.name,
       address: [c.addressLine1, c.addressLine2, c.city, `${c.state} ${c.postalCode}`, c.country].filter(Boolean).join(", "),
       salesRep: { name: c.assignedStaff.name, level: c.assignedStaff.staffLevel },
@@ -200,14 +202,14 @@ async function seedProjects() {
   console.log("Validation requests:");
   const userId = async (username: string) => (await db.user.findUniqueOrThrow({ where: { username } })).id;
   const [sabarmati, aarav, medinova, kensington] = await Promise.all(
-    ["Sabarmati Lifesciences Pvt. Ltd.", "Aarav Biologics Pvt. Ltd.", "Medinova Pharma Ltd.", "Kensington Biotech Ltd"].map(seedDealerRecord),
+    ["Sabarmati Lifesciences Pvt. Ltd.", "Aarav Biologics Pvt. Ltd.", "Medinova Pharma Ltd.", "Kensington Biotech Ltd"].map(seedCustomerRecord),
   );
-  const signer = (c: SeedDealer, i = 0) => ({ name: c.contacts[i].name, designation: "Head of QC", email: c.contacts[i].email });
+  const signer = (c: SeedCustomer, i = 0) => ({ name: c.contacts[i].name, designation: "Head of QC", email: c.contacts[i].email });
   const links: string[] = [];
 
   const create = async (spec: {
     label: string;
-    dealer: SeedDealer;
+    customer: SeedCustomer;
     createdBy: string;
     r0: RequestDraft;
     submitted: boolean;
@@ -222,7 +224,7 @@ async function seedProjects() {
       const project = await tx.project.create({
         data: {
           number,
-          dealerId: spec.dealer.id,
+          customerId: spec.customer.id,
           createdById: spec.createdBy,
           testProductName: d.product.name,
           filterType: d.filter.filterType,
@@ -241,7 +243,7 @@ async function seedProjects() {
           requestFormId: form.id,
           revisionNo: 0,
           schemaVersion: SCHEMA_VERSION,
-          data: (spec.submitted ? d : { ...d, dealer: null }) as Prisma.InputJsonObject,
+          data: (spec.submitted ? d : { ...d, customer: null }) as Prisma.InputJsonObject,
           createdById: spec.createdBy,
           submittedAt: spec.submitted ? at : null,
           createdAt: at,
@@ -273,7 +275,7 @@ async function seedProjects() {
           data: {
             entity: "RequestRevision",
             entityId: revision.id,
-            dealerId: spec.dealer.id,
+            customerId: spec.customer.id,
             requestedById: spec.pendingRevision.by,
             changes: { revision: { from: r0.id, to: revision.id } },
           },
@@ -291,7 +293,7 @@ async function seedProjects() {
         },
       });
       await tx.auditLog.create({ data: { userId: spec.createdBy, action: "REQUEST_CREATED", entity: "Project", entityId: project.id, meta: { number, source: "seed" } } });
-      console.log(`  ${number} ${spec.dealer.name}: ${spec.label}`);
+      console.log(`  ${number} ${spec.customer.name}: ${spec.label}`);
     });
   };
 
@@ -301,10 +303,10 @@ async function seedProjects() {
     product: { name: "Insulin glargine", components: [{ name: "Insulin glargine", value: 100, unit: "IU/mL" }, { name: "Metacresol" }] },
     signatories: [{ ...signer(sabarmati), contactId: sabarmati.contacts[0].id }],
   });
-  await create({ label: "draft", dealer: sabarmati, createdBy: await userId("customer.dev"), r0: draft, submitted: false });
+  await create({ label: "draft", customer: sabarmati, createdBy: await userId("customer.dev"), r0: draft, submitted: false });
   await create({
     label: "awaiting signatures (1 of 2 signed)",
-    dealer: aarav,
+    customer: aarav,
     createdBy: await userId("asm.dev"),
     r0: sampleRequest(aarav, [signer(aarav), { name: "Anita Verma", designation: "QA manager", email: "anita@aarav.example.test" }], {
       filter: { sterilization: "GAMMA", gammaDoseKGy: 25, autoclaveTempC: null, autoclaveTimeMin: null, filterType: "MEMBRANE", sizes: ["293 mm"] },
@@ -312,11 +314,11 @@ async function seedProjects() {
     submitted: true,
     signed: 1,
   });
-  await create({ label: "signed", dealer: medinova, createdBy: await userId("rsm.dev"), r0: sampleRequest(medinova, [signer(medinova)]), submitted: true, signed: 1 });
+  await create({ label: "signed", customer: medinova, createdBy: await userId("rsm.dev"), r0: sampleRequest(medinova, [signer(medinova)]), submitted: true, signed: 1 });
   const r0 = sampleRequest(sabarmati, [signer(sabarmati)], { product: { name: "Paclitaxel injection concentrate" } });
   await create({
-    label: "R0 signed, R1 from the dealer pending approval",
-    dealer: sabarmati,
+    label: "R0 signed, R1 from the customer pending approval",
+    customer: sabarmati,
     createdBy: await userId("sm.dev"),
     r0,
     submitted: true,
@@ -329,20 +331,20 @@ async function seedProjects() {
   });
   await create({
     label: "cancelled",
-    dealer: kensington,
+    customer: kensington,
     createdBy: await userId("nsm.dev"),
     r0: sampleRequest(kensington, [signer(kensington)], { filter: { sterilization: "EO", autoclaveTempC: null, autoclaveTimeMin: null } }),
     submitted: true,
-    cancelledReason: "Dealer moved the study to next quarter.",
+    cancelledReason: "Customer moved the study to next quarter.",
   });
   if (links.length) console.log(`Signing links (dev only, valid 72 h):\n${links.join("\n")}`);
 }
 
 /** Create test logins and their own profiles in one transaction. */
-async function seedTestDealers(adminId: string) {
+async function seedTestCustomers(adminId: string) {
   const fixtures = [
-    { name: "Test Dealer 1", email: "test@test.com", organization: "Test Organization 1", code: "DLR-TEST-001", phone: "+440000000001" },
-    { name: "Test Dealer 2", email: "test2@test.com", organization: "Test Organization 2", code: "DLR-TEST-002", phone: "+440000000002" },
+    { name: "Test Customer 1", email: "test@test.com", organization: "Test Organization 1", code: "DLR-TEST-001", phone: "+440000000001" },
+    { name: "Test Customer 2", email: "test2@test.com", organization: "Test Organization 2", code: "DLR-TEST-002", phone: "+440000000002" },
   ];
   const assignee = await db.user.findFirst({
     where: { role: "STAFF", status: "ACTIVE" },
@@ -356,14 +358,14 @@ async function seedTestDealers(adminId: string) {
     for (const fixture of fixtures) {
       const existing = await tx.user.findMany({
         where: { OR: [{ username: fixture.email }, { email: fixture.email }] },
-        select: { email: true, username: true, role: true, dealer: { select: { dealerCode: true } } },
+        select: { email: true, username: true, role: true, customer: { select: { customerCode: true } } },
       });
       if (existing.length === 1 && existing[0].email === fixture.email && existing[0].username === fixture.email &&
-          existing[0].role === "DEALER" && existing[0].dealer?.dealerCode === fixture.code) continue;
+          existing[0].role === "CUSTOMER" && existing[0].customer?.customerCode === fixture.code) continue;
       if (existing.length) throw new Error(`The test login ${fixture.email} is already in use. Existing users were left unchanged.`);
 
-      const profile = dealerSchema.parse({
-        dealerCode: fixture.code,
+      const profile = customerSchema.parse({
+        customerCode: fixture.code,
         name: fixture.organization,
         type: "INTERNATIONAL",
         addressLine1: `Test address for ${fixture.organization}`,
@@ -375,11 +377,11 @@ async function seedTestDealers(adminId: string) {
         remarks: "Development and testing fixture.",
         assignedStaffId,
       });
-      const dealer = await tx.dealer.create({
-        data: { ...profile, dealerCode: fixture.code, country: profile.country ?? "", createdById: adminId },
+      const customer = await tx.customer.create({
+        data: { ...profile, customerCode: fixture.code, country: profile.country ?? "", createdById: adminId },
       });
       const user = await validateUser.parseAsync({
-        name: fixture.name, email: fixture.email, username: fixture.email, role: "DEALER", dealerId: dealer.id,
+        name: fixture.name, email: fixture.email, username: fixture.email, role: "CUSTOMER", customerId: customer.id,
       });
       // Only these test fixtures use the supplied short password. The login still uses the normal Argon2 verifier.
       const portalUser = await tx.user.create({
@@ -388,7 +390,7 @@ async function seedTestDealers(adminId: string) {
           username: user.username,
           email: user.email,
           role: user.role,
-          dealerId: user.dealerId,
+          customerId: user.customerId,
           status: "ACTIVE",
           passwordHash: await hash("dummytest"),
         },
@@ -397,28 +399,63 @@ async function seedTestDealers(adminId: string) {
       const [contact] = contactsSchema.parse([{
         name: fixture.name, designation: "QC", email: fixture.email, phone: fixture.phone, isDecisionMaker: true,
       }]);
-      await tx.dealerContact.create({
-        data: { ...contact, dealerId: dealer.id, portalUserId: portalUser.id, priority: 1 },
+      await tx.customerContact.create({
+        data: { ...contact, customerId: customer.id, portalUserId: portalUser.id, priority: 1 },
       });
       await tx.auditLog.create({
         data: {
-          userId: adminId, action: "DEALER_CREATED", entity: "Dealer", entityId: dealer.id,
-          meta: { dealerCode: fixture.code, name: fixture.organization, source: "seed" },
+          userId: adminId, action: "CUSTOMER_CREATED", entity: "Customer", entityId: customer.id,
+          meta: { customerCode: fixture.code, name: fixture.organization, source: "seed" },
         },
       });
       usernames.push(fixture.email);
     }
     return usernames;
   });
-  for (const email of added) console.log(`  ${email}: test dealer created`);
+  for (const email of added) console.log(`  ${email}: test customer created`);
+}
+
+/** Development only: one DRAFT NDA for Sabarmati, using every kind of merge field, unless it already has an agreement. */
+async function seedAgreement(adminId: string) {
+  const customer = await db.customer.findFirst({ where: { name: "Sabarmati Lifesciences Pvt. Ltd." }, select: { id: true, _count: { select: { agreements: true } } } });
+  if (!customer || customer._count.agreements) return;
+  const signatories = await defaultSignatories(customer.id, adminId);
+  const body = `<h1>Mutual non-disclosure agreement</h1>
+<p>This agreement is made on {{agreement.date}} between {{company.legalName}}, {{company.address}} (GSTIN {{company.gstin}}) ("Omsons"),
+and {{customer.name}} ({{customer.code}}), {{customer.address}}, {{customer.city}}, {{customer.state}} {{customer.postalCode}}, {{customer.country}} ("the Customer").</p>
+<h2>1. Confidential information</h2>
+<p>Each party will keep the other's confidential information, including validation protocols, test data and drug product details, <strong>strictly confidential</strong> and use it only for filter validation services.</p>
+<h2>2. Term</h2>
+<p>This agreement stays in force for three (3) years from the date above.</p>
+<div class="page-break"></div>
+<h2>3. Contacts</h2>
+<table>
+  <thead><tr><th>Party</th><th>Contact</th><th>Designation</th></tr></thead>
+  <tbody>
+    <tr><td>Customer</td><td>{{customer.contact.name}}</td><td>{{customer.contact.designation}}</td></tr>
+    <tr><td>Omsons</td><td>{{customer.assignedStaff.name}}</td><td>Account manager</td></tr>
+  </tbody>
+</table>
+<p style="text-align: right">{{agreement.number}} · version {{agreement.version}}</p>
+`;
+  const number = await db.$transaction(async (tx) => {
+    const number = await nextAgreementNumber(tx);
+    const a = await tx.agreement.create({
+      data: { number, customerId: customer.id, title: "Mutual NDA", bodyHtml: sanitizeAgreementHtml(body).html, draftSignatories: signatories, createdById: adminId },
+    });
+    await tx.auditLog.create({ data: { userId: adminId, action: "AGREEMENT_CREATED", entity: "Agreement", entityId: a.id, meta: { number, source: "seed" } } });
+    return number;
+  });
+  console.log(`  ${number} Mutual NDA (draft) for Sabarmati: created`);
 }
 
 async function main() {
   const adminId = await seedAdmin();
   if (process.env.NODE_ENV === "production") return;
   await seedDevUsers(adminId);
-  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") await seedTestDealers(adminId);
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") await seedTestCustomers(adminId);
   if (process.env.DEV_USER_PASSWORD) await seedProjects();
+  await seedAgreement(adminId);
 }
 
 main()

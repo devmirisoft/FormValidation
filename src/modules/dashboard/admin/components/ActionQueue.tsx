@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleCheck, Clock, FilePen, PackageX, UserPlus, Wallet } from "lucide-react";
+import { CircleCheck, Clock, FilePen, FileSignature, MessagesSquare, PackageX, PenLine, UserPlus, Wallet } from "lucide-react";
 import { card, focusRing, iconProps } from "@/src/components/ui/styles";
 import type { ActionItem } from "../types";
 
@@ -9,6 +9,9 @@ const ICONS = {
   stuck: Clock,
   drugRejected: PackageX,
   invited: UserPlus,
+  agreementsAwaiting: FileSignature,
+  agreementChanges: MessagesSquare,
+  agreementsToSign: PenLine,
 } satisfies Record<ActionItem["key"], unknown>;
 
 export function ActionQueue({ items }: { items: ActionItem[] }) {
