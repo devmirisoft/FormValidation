@@ -3,7 +3,7 @@ import { auth } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { can } from "@/src/lib/permissions";
 import { customerScopeWhere } from "@/src/lib/scope";
-import { reportFor } from "@/src/modules/reports/definitions";
+import { reportAt, reportFor } from "@/src/modules/reports/definitions";
 import { projectScopeWhere } from "@/src/modules/request-form/queries";
 
 // Sign-in pages: public, and a signed-in user is sent to the dashboard instead.
@@ -54,8 +54,10 @@ export default auth(async (req) => {
     }
 
     // Reports a role may not open (Value-wise for QC Head, customer-wide reports for customers) are a real 404.
-    const report = /^\/reports\/([^/]+)$/.exec(pathname) ?? /^\/api\/reports\/([^/]+)\/export$/.exec(pathname);
-    if (report && !(can(user, "reports", "view") && reportFor(report[1], user.role))) {
+    const section = /^\/reports\/([^/]+)$/.exec(pathname)?.[1];
+    const exported = /^\/api\/reports\/([^/]+)\/export$/.exec(pathname)?.[1];
+    const report = section ? reportAt(section, req.nextUrl.searchParams.get("view"), user.role) : exported && reportFor(exported, user.role);
+    if ((section || exported) && !(can(user, "reports", "view") && report)) {
       return pathname.startsWith("/api/")
         ? NextResponse.json({ error: "Not found" }, { status: 404 })
         : NextResponse.rewrite(new URL("/404", req.url), { status: 404 });

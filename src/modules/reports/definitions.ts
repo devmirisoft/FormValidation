@@ -23,7 +23,7 @@ import { canSeeMoney, type DateBasisId, type DimensionId, type MeasureId, type R
 type Filters = Partial<Record<DimensionId, string>>;
 
 type Common = {
-  /** URL segment: /reports/{id}. */
+  /** Tab of its section page, /reports/{section}?view={id}; also the export URL, /api/reports/{id}/export. */
   id: string;
   title: string;
   /** One line, on the hub card and under the page title. */
@@ -226,7 +226,7 @@ export const REPORTS = [
 ] as const satisfies readonly ReportDefinition[];
 
 /**
- * A section with more than one report for the role is one hub card and one page, its reports a view switch.
+ * A section is one hub card and one page, /reports/{section}; with more than one report for the role, its reports are tabs.
  * A section with a single report shows that report's own title and description instead.
  */
 export const SECTIONS: Record<ReportSection, { title: string; description: string }> = {
@@ -276,3 +276,17 @@ export function sectionsFor(role: Role): ReportDefinition[][] {
   const reports = reportsFor(role);
   return [...new Set(reports.map((r) => r.section))].map((s) => reports.filter((r) => r.section === s));
 }
+
+/** The role's reports in `section` (a URL segment), in hub order: the tabs of /reports/{section}. */
+export const sectionViews = (section: string, role: Role): ReportDefinition[] =>
+  reportsFor(role).filter((r) => r.section === section);
+
+/** The report /reports/{section}?view={view} shows `role`, or null (404). No view = the section's first tab. */
+export function reportAt(section: string, view: string | null | undefined, role: Role): ReportDefinition | null {
+  const views = sectionViews(section, role);
+  return (view ? views.find((r) => r.id === view) : views[0]) ?? null;
+}
+
+/** Page title of a section: its own with several tabs, else its one report's. */
+export const sectionTitle = (views: ReportDefinition[]): string | undefined =>
+  views.length > 1 ? SECTIONS[views[0].section].title : views[0]?.title;

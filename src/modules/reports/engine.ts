@@ -147,12 +147,20 @@ export const withParams = (path: string, params: Record<string, string>) => {
   return qs ? `${path}?${qs}` : path;
 };
 
+/** `?view=` of a report's tab; none for its section's first report, so /reports/{section} opens it. */
+export const viewParam = (def: ReportDefinition): Record<string, string> =>
+  REPORTS.find((r) => r.section === def.section)?.id === def.id ? {} : { view: def.id };
+
+/** A report's page URL: its section page, on its tab, with `params`. */
+export const reportHref = (def: ReportDefinition, params: Record<string, string> = {}) =>
+  withParams(`/reports/${def.section}`, { ...viewParam(def), ...params });
+
 const LIST_REPORT = REPORTS.find((r) => r.id === LIST_REPORT_ID) as ReportDefinition;
 
 /** The project list behind a group or figure: same period, basis and filters, plus `add`. */
 export function drillHref(source: ReportDefinition, q: ReportQuery, add: Filters): string {
   const filters = { ...source.fixed, ...q.filters, ...add };
-  return withParams(`/reports/${LIST_REPORT.id}`, toParams(LIST_REPORT, { ...q, sort: "", dir: "", page: 1 }, filters));
+  return reportHref(LIST_REPORT, toParams(LIST_REPORT, { ...q, sort: "", dir: "", page: 1 }, filters));
 }
 
 /** Modules the report waits for with this query: its basis, its dimension, or a filter value (outcome Passed). */

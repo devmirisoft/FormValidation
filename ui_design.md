@@ -128,6 +128,7 @@ No zebra stripes, no vertical borders. Numbers right-aligned. Pagination + count
 - Hover/focus tooltip on every mark; "View as table" toggle on every chart; keyboard-focusable marks.
 - No pie/donut, 3D, gradients, dual axes. Multi-series uses a validated categorical palette — ask before adding one.
 
+
 ## 8. Icons & imagery
 
 - lucide-react only, 16px in UI (20px in empty states), `stroke-width={1.75}`, colour inherits text.
@@ -166,3 +167,8 @@ No zebra stripes, no vertical borders. Numbers right-aligned. Pagination + count
 5. Empty, loading and error states built?
 6. Keyboard: can Tab through every control with a visible focus ring?
 7. Checked at 375px, 768px and 1440px widths?
+
+## Tab transition
+
+1. For tab transition there should be smooth sliding animation
+2. slide should be with an 9% shadow effect

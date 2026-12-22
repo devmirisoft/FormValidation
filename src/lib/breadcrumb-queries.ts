@@ -4,7 +4,7 @@ import { can } from "@/src/lib/permissions";
 import { customerScopeWhere, type ScopeUser } from "@/src/lib/scope";
 import { getProforma, getQuotation } from "@/src/modules/accounts/queries";
 import { visibleTo } from "@/src/modules/agreement/queries";
-import { reportFor } from "@/src/modules/reports/definitions";
+import { sectionTitle, sectionViews } from "@/src/modules/reports/definitions";
 import { projectScopeWhere } from "@/src/modules/request-form/queries";
 import { getStaffMember } from "@/src/modules/staff/queries";
 
@@ -74,7 +74,7 @@ export async function resolveBreadcrumbs(user: ScopeUser, segments: string[]): P
       }
       break;
     case "reports":
-      setLabel(crumbs[1], reportFor(id, user.role)?.title, "Report");
+      setLabel(crumbs[1], sectionTitle(sectionViews(id, user.role)), "Report");
       break;
   }
   return crumbs;

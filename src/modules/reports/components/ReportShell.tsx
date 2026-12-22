@@ -3,21 +3,23 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CircleCheck, Clock, SearchX } from "lucide-react";
 import { EmptyState } from "@/src/components/ui/EmptyState";
+import { SegmentedTabs } from "@/src/components/ui/SegmentedTabs";
 import { FiltersProvider } from "@/src/components/ui/TableFilters";
-import { card, focusRing, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
+import { card, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
 import type { Role } from "@/src/generated/prisma/client";
 import { formatPrintDate, formatTime24 } from "@/src/modules/request-form/options";
 import { rangeCaption } from "../dates";
-import { SECTIONS, sectionsFor, type ReportDefinition } from "../definitions";
+import { SECTIONS, sectionTitle, sectionViews, type ReportDefinition } from "../definitions";
 import { DATE_BASES, DIMENSIONS, dimensionUsableBy, type Value } from "../dimensions";
 import {
   drillHref,
   LIST_PAGE_SIZE,
   MAX_EXPORT_ROWS,
   parseQuery,
+  reportHref,
   reportTableId,
   toParams,
-  withParams,
+  viewParam,
   type FilterLine,
   type FilterOptions,
   type ReportQuery,
@@ -46,9 +48,8 @@ const CONTROLS: DimensionId[] = ["customer", "assignedStaff", "region", "state",
 
 /** A report page: header, filters, then tiles, chart and table (or the list), all from one query. */
 export function ReportShell({ def, q, result, options, filterLines, user, generatedAt }: Props) {
-  const base = `/reports/${def.id}`;
   const params = toParams(def, q);
-  const views = sectionsFor(user.role).find((s) => s.some((r) => r.id === def.id)) ?? [def];
+  const views = sectionViews(def.section, user.role);
   const sorted: Record<string, string> = q.sort ? { sort: q.sort, dir: q.dir } : {};
   const usable = (id: DimensionId) => dimensionUsableBy(DIMENSIONS[id], user.role) && def.fixed?.[id] === undefined;
 
@@ -78,7 +79,7 @@ export function ReportShell({ def, q, result, options, filterLines, user, genera
   const sortFor = (key: string) => {
     const dir = q.sort === key ? q.dir || null : null;
     const next = dir === null ? "asc" : dir === "asc" ? "desc" : "";
-    return { dir, href: withParams(base, { ...params, ...(next ? { sort: key, dir: next } : {}) }) };
+    return { dir, href: reportHref(def, { ...params, ...(next ? { sort: key, dir: next } : {}) }) };
   };
 
   const rowCount = result.status === "ok" ? (result.kind === "list" ? result.total : result.rows.length) : 0;
@@ -161,7 +162,7 @@ export function ReportShell({ def, q, result, options, filterLines, user, genera
           page: q.page,
           pageSize: LIST_PAGE_SIZE,
           total: result.total,
-          hrefFor: (page) => withParams(base, { ...params, ...sorted, ...(page > 1 ? { page: String(page) } : {}) }),
+          hrefFor: (page) => reportHref(def, { ...params, ...sorted, ...(page > 1 ? { page: String(page) } : {}) }),
         }}
       />
     );
@@ -194,34 +195,29 @@ export function ReportShell({ def, q, result, options, filterLines, user, genera
 
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div>
-          <h1 className={pageTitle}>{views.length > 1 ? SECTIONS[def.section].title : def.title}</h1>
+          <h1 className={pageTitle}>{sectionTitle(views)}</h1>
           <p className={`mt-1 ${pageSubtitle}`}>{def.description}</p>
         </div>
         <ExportMenu reportId={def.id} params={{ ...params, ...sorted }} rowCount={rowCount} blocked={blocked} />
       </div>
 
       {views.length > 1 && (
-        // The section's reports, as a view switch. Filters you set carry over; each report's own defaults fill the rest.
-        <nav aria-label={`${SECTIONS[def.section].title} reports`} className="mb-4 inline-flex flex-wrap rounded-lg bg-slate-100 p-1 print:hidden">
-          {views.map((v) => {
-            const current = v.id === def.id;
-            return (
-              <Link
-                key={v.id}
-                href={withParams(`/reports/${v.id}`, toParams(v, parseQuery(v, user.role, params, q.today)))}
-                aria-current={current ? "page" : undefined}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ease-out ${focusRing} ${
-                  current ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {v.title}
-              </Link>
-            );
-          })}
-        </nav>
+        // The section's reports, as tabs. Filters you set carry over; each report's own defaults fill the rest.
+        <SegmentedTabs
+          label={`${SECTIONS[def.section].title} reports`}
+          tabs={views.map((v) => ({
+            href: reportHref(v, toParams(v, parseQuery(v, user.role, params, q.today))),
+            label: v.title,
+            current: v.id === def.id,
+          }))}
+        />
       )}
 
-      <FiltersProvider basePath={base} values={Object.fromEntries(filterKeys.map((k) => [k, params[k] ?? ""]))} keep={sorted}>
+      <FiltersProvider
+        basePath={`/reports/${def.section}`}
+        values={Object.fromEntries(filterKeys.map((k) => [k, params[k] ?? ""]))}
+        keep={{ ...viewParam(def), ...sorted }}
+      >
         <ReportFilters
           today={q.today}
           showDates={!def.asOfToday}

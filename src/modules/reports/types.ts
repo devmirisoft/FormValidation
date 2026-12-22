@@ -7,6 +7,8 @@
  */
 export const PENDING_MODULES = {
   accounts: "Accounts",
+  protocol: "Protocol",
+  drugReceipt: "Drug Receipt",
   validationProcess: "Validation Process",
   finalClosure: "Final Closure",
 } as const;

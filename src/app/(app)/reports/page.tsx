@@ -41,7 +41,7 @@ async function ReportsHub() {
           return (
             <li key={first.section}>
               <Link
-                href={`/reports/${first.id}`}
+                href={`/reports/${first.section}`}
                 className={`${card} flex h-full items-start gap-3 p-5 transition-colors duration-150 ease-out hover:border-slate-300 ${focusRing}`}
               >
                 <Icon {...iconProps} className="mt-0.5 shrink-0 text-slate-400" />
