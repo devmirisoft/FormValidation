@@ -209,7 +209,7 @@ export function CustomerForm({
       </Section>
 
       <Section title="Contacts" description="Priority 1 is contacted first. Drag or use the arrows to reorder.">
-        <ContactsEditor rows={v.contacts} onChange={(contacts) => set({ contacts })} removed={removed} onRemovedChange={setRemoved} errors={errors} />
+        <ContactsEditor domestic={domestic} rows={v.contacts} onChange={(contacts) => set({ contacts })} removed={removed} onRemovedChange={setRemoved} errors={errors} />
       </Section>
 
       <Section title="Remarks" description="Internal notes. Customers can't see these.">

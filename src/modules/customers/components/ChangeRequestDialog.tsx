@@ -6,6 +6,7 @@ import { Button } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
+import { PhoneInput } from "@/src/components/ui/PhoneInput";
 import { iconProps, input } from "@/src/components/ui/styles";
 import { requestChange } from "../actions";
 import { useAction } from "./ActionButtons";
@@ -18,6 +19,8 @@ export type ChangeField = {
   hint?: string;
   /** Only shown while this other field has this value (e.g. "Designation (other)"). */
   showWhen?: { field: string; equals: string };
+  /** A 10-digit mobile number after this fixed country code, e.g. "+91". */
+  phonePrefix?: string;
 };
 
 /**
@@ -87,7 +90,14 @@ export function ChangeRequestDialog({
             };
             return (
               <FieldRow key={f.name} id={id} label={f.label} hint={f.hint} error={errors[f.name]}>
-                {f.options ? (
+                {f.phonePrefix ? (
+                  <PhoneInput
+                    {...fieldProps(id, errors[f.name], f.hint)}
+                    prefix={f.phonePrefix}
+                    value={values[f.name] ?? ""}
+                    onChange={(value) => setValues((v) => ({ ...v, [f.name]: value }))}
+                  />
+                ) : f.options ? (
                   <select {...props}>
                     <option value="">Choose…</option>
                     {f.options.map((o) => (

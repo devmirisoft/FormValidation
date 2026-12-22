@@ -21,6 +21,8 @@ import { nextCustomerCode } from "./code";
 import {
   CONTACT_CHANGE_FIELDS,
   CUSTOMER_CHANGE_FIELDS,
+  INDIAN_PHONE_MESSAGE,
+  INDIAN_PHONE_RE,
   MAX_DOCUMENT_BYTES,
   changeRequestSchema,
   contactSchema,
@@ -391,12 +393,16 @@ async function changeContacts(
   build: (active: ContactInput[]) => ContactInput[] | string,
 ): Promise<ActionResult> {
   const { user, ctx } = await session();
-  if (!(await editableCustomer(user, customerId))) return fail(NOT_FOUND);
+  const customer = await editableCustomer(user, customerId);
+  if (!customer) return fail(NOT_FOUND);
   const active = await db.customerContact.findMany({ where: { customerId, isActive: true }, orderBy: { priority: "asc" } });
   const next = build(active.map(contactAsInput));
   if (typeof next === "string") return fail(next);
   const parsed = contactsSchema.safeParse(next);
   if (!parsed.success) return fromZod(parsed.error);
+  if (customer.type === "DOMESTIC" && parsed.data.some((c) => !INDIAN_PHONE_RE.test(c.phone))) {
+    return { ok: false, fieldErrors: { phone: INDIAN_PHONE_MESSAGE } };
+  }
   const result = await attempt(async () => {
     await db.$transaction((tx) => syncContacts(tx, ctx, customerId, parsed.data));
     return { ok: true };
@@ -573,10 +579,16 @@ export async function requestChange(raw: unknown): Promise<ActionResult> {
     if (!next.success) return fromZod(next.error);
     changes = diffFields(customerAsInput(current), next.data, CUSTOMER_CHANGE_FIELDS);
   } else {
-    const contact = await db.customerContact.findUnique({ where: { id: entityId }, include: { portalUser: true } });
+    const contact = await db.customerContact.findUnique({
+      where: { id: entityId },
+      include: { portalUser: true, customer: { select: { type: true } } },
+    });
     if (!contact || contact.customerId !== user.customerId || !contact.isActive) return fail("This contact isn't available.");
     const next = contactSchema.safeParse({ ...contactAsInput(contact), ...values });
     if (!next.success) return fromZod(next.error);
+    if (contact.customer.type === "DOMESTIC" && !INDIAN_PHONE_RE.test(next.data.phone)) {
+      return { ok: false, fieldErrors: { phone: INDIAN_PHONE_MESSAGE } };
+    }
     changes = diffFields(contact, next.data, CONTACT_CHANGE_FIELDS);
     if (changes.email) {
       if (contact.portalUser && contact.portalUser.status !== "DEACTIVATED") {

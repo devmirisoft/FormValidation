@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PERMISSIONS, ROLES, can } from "../src/lib/permissions";
-import { contactsSchema, customerSchema, isSimilarName } from "../src/modules/customers/schema";
+import { contactsSchema, customerCreateSchema, customerSchema, isSimilarName } from "../src/modules/customers/schema";
 
 const domestic = {
   customerCode: null,
@@ -69,6 +69,20 @@ test("contacts: at least one, unique email, E.164 phone, OTHER needs text", () =
   assert.equal(contactsSchema.safeParse([{ ...ct, phone: "9824012345" }]).success, false);
   assert.equal(contactsSchema.safeParse([{ ...ct, designation: "OTHER" }]).success, false);
   assert.equal(contactsSchema.safeParse([{ ...ct, designation: "OTHER", designationOther: "Validation lead" }]).success, true);
+});
+
+test("domestic customers' contacts need +91 and a 10-digit number; international ones any E.164", () => {
+  const ct = { name: "Kiran Patel", designation: "QC", phone: "+91 98240 12345", email: "k@example.test", isDecisionMaker: true };
+  const intl = { ...domestic, type: "INTERNATIONAL", state: "Cairo", postalCode: "11511", country: "Egypt" };
+  const phoneError = (c: Record<string, unknown>, phone: string) => {
+    const r = customerCreateSchema.safeParse({ ...c, contacts: [{ ...ct, phone }] });
+    return r.success ? undefined : r.error.issues.find((i) => i.path.join(".") === "contacts.0.phone")?.message;
+  };
+  assert.equal(phoneError(domestic, "+91 98240 12345"), undefined);
+  assert.match(phoneError(domestic, "+91 98240 123456") ?? "", /10-digit mobile number after \+91/);
+  assert.match(phoneError(domestic, "+91 98240 1234") ?? "", /10-digit/);
+  assert.match(phoneError(domestic, "+44 20 7946 0958") ?? "", /10-digit/);
+  assert.equal(phoneError(intl, "+86 138 0013 8000"), undefined);
 });
 
 test("similar names ignore case, punctuation and legal suffixes", () => {

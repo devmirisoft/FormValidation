@@ -343,7 +343,9 @@ function Contacts({ customer: c, user, canEdit }: { customer: CustomerDetail; us
                             options: DESIGNATIONS.map((d) => ({ value: d, label: DESIGNATION_LABELS[d] })),
                           },
                           { name: "designationOther", label: "Designation (other)", value: x.designationOther ?? "", showWhen: { field: "designation", equals: "OTHER" } },
-                          { name: "phone", label: "Phone", value: x.phone, hint: "With country code, e.g. +91 98765 43210" },
+                          c.type === "DOMESTIC"
+                            ? { name: "phone", label: "Phone", value: x.phone, hint: "10-digit mobile number.", phonePrefix: "+91" }
+                            : { name: "phone", label: "Phone", value: x.phone, hint: "With country code, e.g. +44 20 7946 0958" },
                           { name: "email", label: "Email", value: x.email },
                         ]}
                       />

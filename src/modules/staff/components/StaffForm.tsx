@@ -7,6 +7,7 @@ import { Button, buttonClass } from "@/src/components/ui/Button";
 import { CheckboxGrid } from "@/src/components/ui/CheckboxGrid";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
+import { PhoneInput } from "@/src/components/ui/PhoneInput";
 import { focusRing, iconProps, input, label, textLink } from "@/src/components/ui/styles";
 import type { Gender, MaritalStatus, Qualification, StaffLevel, Warehouse } from "@/src/generated/prisma/enums";
 import { ALL_STAFF_LEVELS, ROLE_LABELS, STAFF_LEVEL_LABELS } from "@/src/lib/permissions";
@@ -71,7 +72,8 @@ export type StaffFormValues = {
   gender: Gender | "";
 };
 
-type TextKey = "name" | "username" | "email" | "phone" | "alternatePhone" | "emergencyPhone1" | "emergencyPhone2" | "dateOfBirth" | "nationality";
+type TextKey = "name" | "username" | "email" | "dateOfBirth" | "nationality";
+type PhoneKey = "phone" | "alternatePhone" | "emergencyPhone1" | "emergencyPhone2";
 type SelectKey = "gender" | "maritalStatus" | "qualification" | "warehouse" | "state" | "city";
 
 export function StaffForm({
@@ -164,7 +166,18 @@ export function StaffForm({
         max={opts.max}
         autoComplete="off"
         onChange={(e) => set({ [key]: e.target.value } as Partial<StaffFormValues>)}
-        className={`${input} ${opts.type === "tel" || opts.type === "date" ? "tabular-nums" : ""}`}
+        className={`${input} ${opts.type === "date" ? "tabular-nums" : ""}`}
+      />
+    </FieldRow>
+  );
+
+  const phone = (key: PhoneKey, labelText: string, required = false) => (
+    <FieldRow id={key} label={labelText} required={required} hint="10 digits." error={errors[key]}>
+      <PhoneInput
+        {...fieldProps(key, errors[key], "10 digits.")}
+        value={v[key]}
+        placeholder="9876543210"
+        onChange={(value) => set({ [key]: value } as Partial<StaffFormValues>)}
       />
     </FieldRow>
   );
@@ -233,8 +246,8 @@ export function StaffForm({
         <div className="grid gap-5 sm:grid-cols-2">
           {text("username", "Username", { required: true, hint: "3–32 letters, numbers, dots, dashes or underscores." })}
           {text("email", "Email", { required: true, type: "email", hint: invited ? "The invite link is sent here." : undefined })}
-          {text("phone", "Mobile number", { required: true, type: "tel", placeholder: "98765 43210", hint: "10 digits." })}
-          {text("alternatePhone", "Alternate number", { type: "tel", placeholder: "98765 43210" })}
+          {phone("phone", "Mobile number", true)}
+          {phone("alternatePhone", "Alternate number")}
           {text("dateOfBirth", "Date of birth", { required: true, type: "date", max: adultCutoff(), hint: "They must be at least 18." })}
           {select("gender", "Gender", GENDERS, { required: true })}
         </div>
@@ -446,8 +459,8 @@ export function StaffForm({
           {select("qualification", "Qualification", QUALIFICATIONS)}
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
-          {text("emergencyPhone1", "Emergency contact 1", { type: "tel", placeholder: "98765 43210" })}
-          {text("emergencyPhone2", "Emergency contact 2", { type: "tel", placeholder: "98765 43210" })}
+          {phone("emergencyPhone1", "Emergency contact 1")}
+          {phone("emergencyPhone2", "Emergency contact 2")}
         </div>
       </Section>
 

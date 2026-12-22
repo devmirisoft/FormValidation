@@ -14,6 +14,9 @@ import {
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 export const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export const E164_RE = /^\+[1-9][0-9]{6,14}$/;
+/** Domestic customers' contacts: +91 and a 10-digit mobile number. International ones keep any E.164 number. */
+export const INDIAN_PHONE_RE = /^\+91[0-9]{10}$/;
+export const INDIAN_PHONE_MESSAGE = "Enter the 10-digit mobile number after +91.";
 export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 
 /** Trimmed optional text: "", null and undefined all become null. */
@@ -147,10 +150,18 @@ const withContacts = customerShape.extend({
   /** Set when the user chose "Save anyway" after a warning (similar name). */
   confirmWarnings: z.boolean().default(false),
 });
-export const customerCreateSchema = withContacts.superRefine(checkCustomer).transform(normalizeCustomer);
+function checkContactPhones(c: z.output<typeof withContacts>, ctx: z.RefinementCtx) {
+  if (c.type !== "DOMESTIC") return;
+  c.contacts.forEach((x, i) => {
+    if (!INDIAN_PHONE_RE.test(x.phone)) ctx.addIssue({ code: "custom", path: ["contacts", i, "phone"], message: INDIAN_PHONE_MESSAGE });
+  });
+}
+
+export const customerCreateSchema = withContacts.superRefine(checkCustomer).superRefine(checkContactPhones).transform(normalizeCustomer);
 export const customerUpdateSchema = withContacts
   .extend({ id: z.string().min(1) })
   .superRefine(checkCustomer)
+  .superRefine(checkContactPhones)
   .transform(normalizeCustomer);
 export type CustomerCreateInput = z.output<typeof customerCreateSchema>;
 

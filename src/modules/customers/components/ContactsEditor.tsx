@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, GripVertical, Plus, Undo2, UserMinus } from "lucide
 import { Button } from "@/src/components/ui/Button";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
+import { PhoneInput } from "@/src/components/ui/PhoneInput";
 import { focusRing, iconProps, input } from "@/src/components/ui/styles";
 import type { Designation } from "@/src/generated/prisma/enums";
 import { DESIGNATIONS, DESIGNATION_LABELS } from "../options";
@@ -43,7 +44,10 @@ export function ContactsEditor({
   removed,
   onRemovedChange,
   errors,
+  domestic,
 }: {
+  /** Domestic customer: +91 and a 10-digit mobile number. */
+  domestic: boolean;
   rows: ContactRow[];
   onChange: (rows: ContactRow[]) => void;
   removed: ContactRow[];
@@ -52,6 +56,7 @@ export function ContactsEditor({
   errors: Record<string, string>;
 }) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const phoneHint = domestic ? "10-digit mobile number." : "With country code, e.g. +44 20 7946 0958";
 
   const update = (i: number, patch: Partial<ContactRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const move = (from: number, to: number) => {
@@ -155,15 +160,24 @@ export function ContactsEditor({
                     />
                   </FieldRow>
                 )}
-                <FieldRow id={id("phone")} label="Phone" required hint="With country code, e.g. +91 98765 43210" error={err("phone")}>
-                  <input
-                    {...fieldProps(id("phone"), err("phone"), "With country code, e.g. +91 98765 43210")}
-                    type="tel"
-                    autoComplete="off"
-                    value={row.phone}
-                    onChange={(e) => update(i, { phone: e.target.value })}
-                    className={`${input} tabular-nums`}
-                  />
+                <FieldRow id={id("phone")} label="Phone" required hint={phoneHint} error={err("phone")}>
+                  {domestic ? (
+                    <PhoneInput
+                      {...fieldProps(id("phone"), err("phone"), phoneHint)}
+                      prefix="+91"
+                      value={row.phone}
+                      onChange={(phone) => update(i, { phone })}
+                    />
+                  ) : (
+                    <input
+                      {...fieldProps(id("phone"), err("phone"), phoneHint)}
+                      type="tel"
+                      autoComplete="off"
+                      value={row.phone}
+                      onChange={(e) => update(i, { phone: e.target.value })}
+                      className={`${input} tabular-nums`}
+                    />
+                  )}
                 </FieldRow>
                 <FieldRow
                   id={id("email")}
