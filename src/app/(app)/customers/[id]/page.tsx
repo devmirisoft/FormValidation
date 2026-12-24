@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
-import { Clock, FilePlus, FolderKanban, UserRound } from "lucide-react";
+import { Clock, FileSignature, FolderKanban, UserRound } from "lucide-react";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
@@ -96,10 +96,11 @@ async function CustomerPage({
         customer={customer}
         canEdit={canEdit}
         actions={
-          isAgreementAdmin(user) && customer.status === "ACTIVE" ? (
+          // Opens the customer's one agreement, or starts it when there is none.
+          isAgreementAdmin(user) ? (
             <Link href={`/customers/${id}/agreements/new`} className={buttonClass("secondary")}>
-              <FilePlus {...iconProps} />
-              New agreement
+              <FileSignature {...iconProps} />
+              Agreement
             </Link>
           ) : undefined
         }

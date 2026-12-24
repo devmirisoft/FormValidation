@@ -38,9 +38,11 @@ import type { CustomerSigner } from "../queries";
 import { PARTY_LABELS, type DraftSignatory } from "../schema";
 import { AgreementDocument } from "./AgreementDocument";
 
-// ─── New agreement (title) ───────────────────────────────────────────────────
+// ─── New agreement (universal or personalised) ───────────────────────────────
 
-export function NewAgreementForm({ customerId }: { customerId: string }) {
+/** `universal`: the published universal agreement, or null when there is none to start from. */
+export function NewAgreementForm({ customerId, universal }: { customerId: string; universal: { version: number; title: string } | null }) {
+  const [type, setType] = useState<"UNIVERSAL" | "PERSONALISED">(universal ? "UNIVERSAL" : "PERSONALISED");
   const [title, setTitle] = useState("");
   const a = useAction();
   const errors = a.error?.fieldErrors ?? {};
@@ -49,12 +51,40 @@ export function NewAgreementForm({ customerId }: { customerId: string }) {
       className={`${card} max-w-3xl space-y-5 p-5`}
       onSubmit={(e) => {
         e.preventDefault();
-        a.run(() => createAgreement({ customerId, title }));
+        a.run(() => createAgreement({ type, customerId, title }));
       }}
     >
-      <FieldRow id="agr-title" label="Title" required error={errors.title}>
-        <input {...fieldProps("agr-title", errors.title)} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={input} />
-      </FieldRow>
+      <fieldset className="space-y-3">
+        <legend className="mb-3 text-sm font-medium text-slate-700">Type</legend>
+        {([
+          ["UNIVERSAL", "Universal", universal ? `${universal.title} · Version ${universal.version}` : "Not available until a universal agreement is published."],
+          ["PERSONALISED", "Personalised", "Write the text for this customer only."],
+        ] as const).map(([value, label, hint]) => (
+          <label key={value} className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="radio"
+              name="agr-type"
+              value={value}
+              checked={type === value}
+              disabled={value === "UNIVERSAL" && !universal}
+              onChange={() => {
+                setType(value);
+                a.setError(null);
+              }}
+              className={`mt-0.5 h-4 w-4 shrink-0 accent-brand-600 ${focusRing}`}
+            />
+            <span>
+              <span className="block font-medium text-slate-900">{label}</span>
+              <span className={`${caption} block tabular-nums`}>{hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {type === "PERSONALISED" && (
+        <FieldRow id="agr-title" label="Title" required error={errors.title}>
+          <input {...fieldProps("agr-title", errors.title)} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className={input} />
+        </FieldRow>
+      )}
       {a.error && !errors.title && <InlineMessage tone="danger">{a.errorText}</InlineMessage>}
       <div className="flex justify-end">
         <Button type="submit" variant="primary" pending={a.pending} icon={<FilePlus {...iconProps} />}>
@@ -473,7 +503,7 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
           sendAction.setError(null);
         }}
         title="Send for signature?"
-        description="The text is locked once it's sent. To change it later you'll need to void it and send a new version."
+        description="The text is locked once it's sent. To change it later you'll need to create and send a new version."
         actions={
           <>
             <Button onClick={() => setConfirmSend(false)}>Cancel</Button>

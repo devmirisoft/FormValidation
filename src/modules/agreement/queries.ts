@@ -12,7 +12,7 @@ import type { SignatureView } from "./components/AgreementDocument";
 import { renderAgreementHtml, type MergeValues } from "./html";
 import { agreementStanding, draftSignatorySchema, type DraftSignatory, type VersionFacts } from "./schema";
 
-/** ADMIN only: create, edit drafts, send, void, new version, approve change requests. */
+/** ADMIN only: create, edit drafts, send, new version, approve change requests. */
 export const isAgreementAdmin = (user: ScopeUser) => user.role === "ADMIN" && can(user, "agreement", "edit");
 
 /** Customers only ever see agreements that were sent to them (never drafts). */
@@ -45,6 +45,18 @@ export function listAgreements(user: ScopeUser, customerId: string, f: Agreement
     },
     orderBy: [{ number: "desc" }, { version: "desc" }],
     select: { id: true, number: true, version: true, title: true, status: true, sentAt: true, completedAt: true },
+  });
+}
+
+/**
+ * The customer's one agreement, at its newest version; null when none was started. Customers from before the
+ * one-agreement rule may have several numbers: the newest wins. Call only after getAgreementCustomer() succeeded.
+ */
+export function getCurrentAgreement(client: Prisma.TransactionClient, customerId: string) {
+  return client.agreement.findFirst({
+    where: { customerId },
+    orderBy: [{ number: "desc" }, { version: "desc" }],
+    select: { id: true, number: true, status: true },
   });
 }
 
@@ -188,8 +200,8 @@ export const universalOmsonsSigner = (admin: { id: string; name: string; status:
 });
 
 /**
- * Inside customer creation: a DRAFT agreement copied from the published universal version (null when none is
- * published). Signers: the decision maker (else priority 1), who signs once given portal access, and the publishing admin.
+ * Inside the caller's transaction: a DRAFT agreement copied from the published universal version (null when none is
+ * published). Signers: the decision maker (else priority 1), who needs portal access to sign, and the publishing admin.
  */
 export async function draftFromUniversal(tx: Prisma.TransactionClient, ctx: { userId: string; ip: string | null; userAgent: string | null }, customerId: string) {
   const v = await tx.universalAgreementVersion.findFirst({
@@ -197,9 +209,9 @@ export async function draftFromUniversal(tx: Prisma.TransactionClient, ctx: { us
     include: { publishedBy: { select: { id: true, name: true, status: true } } },
   });
   if (!v) return null;
-  const contact = primaryContact(await tx.customerContact.findMany({ where: { customerId } }));
+  const contact = primaryContact(await tx.customerContact.findMany({ where: { customerId }, include: { portalUser: { select: { id: true, status: true } } } }));
   const signatories: DraftSignatory[] = [
-    ...(contact ? [{ party: "CUSTOMER" as const, name: contact.name, designation: designationOf(contact), contactId: contact.id, userId: null }] : []),
+    ...(contact ? [{ party: "CUSTOMER" as const, name: contact.name, designation: designationOf(contact), contactId: contact.id, userId: contact.portalUser?.status === "ACTIVE" ? contact.portalUser.id : null }] : []),
     ...(v.publishedBy ? [universalOmsonsSigner(v.publishedBy)] : []),
   ];
   const number = await nextAgreementNumber(tx);
@@ -272,7 +284,7 @@ export async function customerAgreementSummary(user: ScopeUser) {
       version: r.version, status: r.status, sent: !!r.sentAt, pendingChanges: r._count.changeRequests, fromChangeRequest: !!r.resultOf,
     });
   }
-  const counts = { total: 0, approved: 0, inProcess: 0, changesRequested: 0, void: 0 };
+  const counts = { total: 0, approved: 0, inProcess: 0, changesRequested: 0 };
   for (const versions of Object.values(byNumber)) {
     const standing = agreementStanding(versions);
     if (!standing) continue;

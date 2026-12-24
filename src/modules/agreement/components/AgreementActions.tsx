@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Ban, Check, CopyPlus, LoaderCircle, MessageSquarePlus, PenLine, Printer, X } from "lucide-react";
+import { Check, CopyPlus, LoaderCircle, MessageSquarePlus, PenLine, Printer, X } from "lucide-react";
 import { Button } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
@@ -15,7 +15,6 @@ import {
   rejectChangeRequest,
   requestAgreementChange,
   signAgreement,
-  voidAgreement,
 } from "../actions";
 
 const textarea = input.replace("h-9", "min-h-24 py-2");
@@ -84,7 +83,7 @@ export function SignButton({ agreementId, signatoryId, title, signerName }: { ag
   );
 }
 
-/** A dialog with one required reason field and a solid red confirm, for void and reject. */
+/** A dialog with one required reason field and a solid red confirm, for reject. */
 function ReasonDialog({
   open,
   onClose,
@@ -100,7 +99,7 @@ function ReasonDialog({
   description: string;
   confirmLabel: string;
   icon: ReactNode;
-  run: (reason: string) => ReturnType<typeof voidAgreement>;
+  run: (reason: string) => ReturnType<typeof rejectChangeRequest>;
 }) {
   const [reason, setReason] = useState("");
   const a = useAction();
@@ -139,34 +138,37 @@ function ReasonDialog({
   );
 }
 
-export function VoidButton({ id }: { id: string }) {
+/** `replaces`: the agreement is still waiting for signatures, so confirm first; signatures already given don't carry over. */
+export function NewVersionButton({ id, replaces = false }: { id: string; replaces?: boolean }) {
   const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="destructive" icon={<Ban {...iconProps} />} onClick={() => setOpen(true)}>
-        Void
-      </Button>
-      <ReasonDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Void this agreement?"
-        description="It stays on record, marked VOID, and can no longer be signed. To correct it, create a new version afterwards."
-        confirmLabel="Void agreement"
-        icon={<Ban {...iconProps} />}
-        run={(reason) => voidAgreement({ id, reason })}
-      />
-    </>
-  );
-}
-
-export function NewVersionButton({ id, primary = false }: { id: string; primary?: boolean }) {
   const a = useAction();
+  const create = () => a.run(() => createNewVersion(id));
+  const close = () => {
+    setOpen(false);
+    a.setError(null);
+  };
   return (
     <>
-      <Button variant={primary ? "primary" : "secondary"} pending={a.pending} icon={<CopyPlus {...iconProps} />} onClick={() => a.run(() => createNewVersion(id))}>
+      <Button pending={!replaces && a.pending} icon={<CopyPlus {...iconProps} />} onClick={replaces ? () => setOpen(true) : create}>
         New version
       </Button>
-      {a.error && <InlineMessage tone="danger">{a.errorText}</InlineMessage>}
+      {!replaces && a.error && <InlineMessage tone="danger">{a.errorText}</InlineMessage>}
+      <Dialog
+        open={open}
+        onClose={close}
+        title="Replace this version?"
+        description="This version can no longer be signed, and everyone signs the new one. You can edit the new version before you send it."
+        actions={
+          <>
+            <Button onClick={close}>Cancel</Button>
+            <Button variant="primary" pending={a.pending} icon={<CopyPlus {...iconProps} />} onClick={create}>
+              Create new version
+            </Button>
+          </>
+        }
+      >
+        {a.error && <InlineMessage tone="danger">{a.errorText}</InlineMessage>}
+      </Dialog>
     </>
   );
 }

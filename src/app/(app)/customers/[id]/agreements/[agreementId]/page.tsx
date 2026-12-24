@@ -8,7 +8,7 @@ import { StatusTimeline } from "@/src/components/ui/StatusTimeline";
 import { card, iconProps, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { contentIntact, currentTurn } from "@/src/lib/signatures";
-import { NewVersionButton, RequestChangesButton, SignButton, VoidButton } from "@/src/modules/agreement/components/AgreementActions";
+import { NewVersionButton, RequestChangesButton, SignButton } from "@/src/modules/agreement/components/AgreementActions";
 import { AgreementDocument } from "@/src/modules/agreement/components/AgreementDocument";
 import { AgreementStatusBadge } from "@/src/modules/agreement/components/AgreementList";
 import {
@@ -47,7 +47,7 @@ function timelineLabel(action: string, m: Record<string, unknown>): { label: str
     case "AGREEMENT_CHANGE_REQUESTED": return { label: "Customer requested changes", detail: text(m.comment) };
     case "AGREEMENT_CHANGE_APPROVED": return { label: `Change request approved; version ${m.newVersion ?? ""} created` };
     case "AGREEMENT_CHANGE_REJECTED": return { label: "Change request rejected", detail: text(m.note) };
-    case "AGREEMENT_VOIDED": return { label: "Voided", detail: text(m.reason) };
+    case "AGREEMENT_VOIDED": return { label: "Replaced", detail: text(m.reason) };
     case "AGREEMENT_INTEGRITY_FAILED": return { label: "Signing blocked: the text changed after it was sent" };
     default: return { label: action.toLowerCase().replace(/_/g, " ") };
   }
@@ -100,8 +100,7 @@ async function AgreementPage({ params }: Pick<Props, "params">) {
               <Pencil {...iconProps} /> Edit draft
             </Link>
           )}
-          {admin && (a.status === "DRAFT" || awaiting) && <VoidButton id={a.id} />}
-          {admin && (a.status === "SIGNED" || a.status === "VOID") && !a.nextVersion && <NewVersionButton id={a.id} />}
+          {admin && a.status !== "DRAFT" && !a.nextVersion && <NewVersionButton id={a.id} replaces={awaiting} />}
           {canRequestChanges && <RequestChangesButton agreementId={a.id} />}
           {(a._count.changeRequests > 0 || user.role !== "CUSTOMER") && a.sentAt && (
             <Link href={`${base}/change-requests`} className={buttonClass("secondary")}>
@@ -118,7 +117,7 @@ async function AgreementPage({ params }: Pick<Props, "params">) {
       <div className="mb-6 space-y-2">
         {a.status === "VOID" && (
           <InlineMessage tone="warning">
-            Void{a.voidReason ? `: ${a.voidReason}` : ""}
+            No longer in use{a.voidReason ? `: ${a.voidReason}` : ""}
             {a.voidedBy ? ` (${a.voidedBy.name}${a.voidedAt ? `, ${formatDate(a.voidedAt)}` : ""})` : ""}
           </InlineMessage>
         )}
@@ -133,7 +132,7 @@ async function AgreementPage({ params }: Pick<Props, "params">) {
         )}
         {!intact && (
           <InlineMessage tone="danger">
-            Signing is blocked: this agreement&apos;s text no longer matches what was sent. {admin ? "Void it and send a new version." : "Omsons has been alerted."}
+            Signing is blocked: this agreement&apos;s text no longer matches what was sent. {admin ? "Create a new version and send that." : "Omsons has been alerted."}
           </InlineMessage>
         )}
         {a.status === "DRAFT" && <p className="text-sm text-slate-500">Draft: only Omsons can see it. Highlighted fields have no value yet.</p>}
@@ -145,7 +144,7 @@ async function AgreementPage({ params }: Pick<Props, "params">) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 self-start overflow-x-auto rounded-card bg-slate-100 p-3 sm:p-6">
-          <AgreementDocument html={html} signatures={signatures} watermark={a.status === "VOID" ? "VOID" : a.status === "DRAFT" ? "DRAFT" : null} />
+          <AgreementDocument html={html} signatures={signatures} watermark={a.status === "VOID" ? "REPLACED" : a.status === "DRAFT" ? "DRAFT" : null} />
         </div>
 
         <aside className="space-y-4">

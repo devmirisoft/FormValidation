@@ -8,7 +8,7 @@ export const STATUS_LABELS: Record<AgreementStatus, string> = {
   DRAFT: "Draft",
   AWAITING_SIGNATURES: "Awaiting signatures",
   SIGNED: "Signed",
-  VOID: "Void",
+  VOID: "Replaced", // only ever set when a newer version takes over; there is no way to void an agreement
 };
 export const PARTY_LABELS: Record<SignatoryParty, string> = { OMSONS: "Omsons", CUSTOMER: "Customer" };
 export const METHOD_LABELS: Record<SignatureMethod, string> = { DRAWN: "Drawn", TYPED: "Typed" };
@@ -18,7 +18,7 @@ export const MAX_SIGNATORIES = 10;
 export const SUPERSEDED_REASON = "Superseded by change request";
 
 /** Where one agreement (all versions of a number) stands for the customer's dashboard. */
-export type AgreementStanding = "approved" | "inProcess" | "changesRequested" | "void";
+export type AgreementStanding = "approved" | "inProcess" | "changesRequested";
 export type VersionFacts = { version: number; status: AgreementStatus; sent: boolean; pendingChanges: number; fromChangeRequest: boolean };
 
 /**
@@ -33,7 +33,7 @@ export function agreementStanding(versions: VersionFacts[]): AgreementStanding |
   if (!sent) return null;
   if (sent.status === "SIGNED") return "approved";
   if (sent.status === "AWAITING_SIGNATURES") return sent.pendingChanges ? "changesRequested" : "inProcess";
-  return "void";
+  return "inProcess"; // replaced: Omsons is preparing the next version
 }
 
 const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
@@ -55,10 +55,11 @@ export const draftSchema = z.object({
 });
 export type DraftInput = z.input<typeof draftSchema>;
 
-export const createSchema = z.object({
-  customerId: z.string().min(1),
-  title: text(200).min(1, "Enter a title."),
-});
+/** A customer's one agreement starts from the published universal text, or as a personalised one with its own title. */
+export const createSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("UNIVERSAL"), customerId: z.string().min(1) }),
+  z.object({ type: z.literal("PERSONALISED"), customerId: z.string().min(1), title: text(200).min(1, "Enter a title.") }),
+]);
 
 export const signSchema = z.object({
   agreementId: z.string().min(1),

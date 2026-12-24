@@ -16,7 +16,7 @@ import { formatPrintDate } from "@/src/modules/request-form/options";
 
 type Props = PageProps<"/customers/[id]/agreements/[agreementId]/print">;
 
-/** A4 print view: browser print / Save as PDF. DRAFT and VOID carry a watermark. */
+/** A4 print view: browser print / Save as PDF. Drafts and replaced versions carry a watermark. */
 export default function Page(props: Props) {
   return (
     <Suspense fallback={<Loading label="Preparing the agreement…" />}>
@@ -33,7 +33,7 @@ async function PrintView({ params }: Pick<Props, "params">) {
   if (!a) notFound();
   const [company, html] = await Promise.all([getCompanySettings(), agreementHtml(a)]);
   await log({ userId: user.id, action: "AGREEMENT_PRINT_VIEWED", entity: "Agreement", entityId: a.id, ...requestContext(await headers()) });
-  const watermark = a.status === "VOID" ? "VOID" : a.status === "DRAFT" ? "DRAFT" : null;
+  const watermark = a.status === "VOID" ? "REPLACED" : a.status === "DRAFT" ? "DRAFT" : null;
 
   return (
     <div className="px-4 py-8 sm:px-6 print:p-0">
@@ -56,7 +56,7 @@ async function PrintView({ params }: Pick<Props, "params">) {
                 ["Number", a.number],
                 ["Version", String(a.version)],
                 ["Date", formatPrintDate(a.sentAt ?? new Date())],
-                ...(watermark ? [["Status", watermark === "VOID" ? "Void" : "Draft"] as [string, string]] : []),
+                ...(watermark ? [["Status", watermark === "REPLACED" ? "Replaced" : "Draft"] as [string, string]] : []),
               ]}
             />
           </div>

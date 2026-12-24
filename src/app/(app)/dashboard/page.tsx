@@ -94,10 +94,10 @@ async function CustomerTiles({ user }: { user: SessionUser }) {
             value={agreements.total}
             icon={FileText}
             href={list!}
-            caption={agreements.void ? `Includes ${agreements.void} void` : agreements.total ? "Sent to you by Omsons" : "None sent to you yet"}
+            caption={agreements.total ? "Sent to you by Omsons" : "None sent to you yet"}
           />
           <StatTile label="Approved" value={agreements.approved} icon={CircleCheck} href={`${list}&status=SIGNED`} caption="Signed by everyone" />
-          <StatTile label="In process" value={agreements.inProcess} icon={PenLine} href={`${list}&status=AWAITING_SIGNATURES`} caption="Waiting for signatures" />
+          <StatTile label="In process" value={agreements.inProcess} icon={PenLine} href={`${list}&status=AWAITING_SIGNATURES`} caption="Waiting for signatures or a new version" />
           <StatTile label="Changes requested" value={agreements.changesRequested} icon={MessagesSquare} href={list!} caption="Waiting for Omsons to revise" />
         </Section>
       )}

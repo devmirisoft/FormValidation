@@ -315,7 +315,7 @@ export function UniversalEditor({ version, customers, awaitingCount }: Props) {
           {awaitingCount > 0 && (
             <p>
               <span className="font-medium tabular-nums">{awaitingCount}</span> {awaitingCount === 1 ? "agreement is" : "agreements are"} still waiting for
-              signatures. {awaitingCount === 1 ? "It is" : "They are"} voided and re-sent with this version, signed by you for Omsons. Signed agreements stay
+              signatures. {awaitingCount === 1 ? "It is" : "They are"} replaced and re-sent with this version, signed by you for Omsons. Signed agreements stay
               exactly as signed.
             </p>
           )}

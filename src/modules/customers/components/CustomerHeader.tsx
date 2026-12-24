@@ -26,7 +26,7 @@ export function CustomerHeader({
     assignedStaff: { name: string; staffLevel: StaffLevel | null };
   };
   canEdit: boolean;
-  /** Extra header buttons shown before Edit, e.g. "New agreement". */
+  /** Extra header buttons shown before Edit, e.g. "Agreement". */
   actions?: ReactNode;
 }) {
   return (

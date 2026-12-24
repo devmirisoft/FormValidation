@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { PERMISSIONS } from "../src/lib/permissions";
 import { contentIntact, currentTurn, parseSignatureImage, sha256 } from "../src/lib/signatures";
 import { MERGE_FIELDS, renderAgreementHtml, sanitizeAgreementHtml, unknownFields, type MergeValues } from "../src/modules/agreement/html";
-import { agreementStanding } from "../src/modules/agreement/schema";
+import { agreementStanding, createSchema } from "../src/modules/agreement/schema";
 
 const values = Object.fromEntries(MERGE_FIELDS.map((f) => [f.key, `v:${f.key}`])) as MergeValues;
 
@@ -93,5 +93,12 @@ test("dashboard standing follows the newest version the customer can act on", ()
   assert.equal(agreementStanding([v(1, "VOID"), v(2, "AWAITING_SIGNATURES")]), "inProcess");
   // A new draft an admin made after signing stays hidden: still approved.
   assert.equal(agreementStanding([v(2, "DRAFT"), v(1, "SIGNED")]), "approved");
-  assert.equal(agreementStanding([v(1, "VOID")]), "void");
+  assert.equal(agreementStanding([v(1, "VOID")]), "inProcess"); // replaced; the next version is on its way
+});
+
+test("a new agreement is universal (no title) or personalised (title required)", () => {
+  assert.ok(createSchema.safeParse({ type: "UNIVERSAL", customerId: "c1", title: "" }).success);
+  assert.ok(createSchema.safeParse({ type: "PERSONALISED", customerId: "c1", title: "NDA" }).success);
+  assert.ok(!createSchema.safeParse({ type: "PERSONALISED", customerId: "c1", title: " " }).success);
+  assert.ok(!createSchema.safeParse({ customerId: "c1", title: "NDA" }).success);
 });
