@@ -16,7 +16,7 @@ import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { listPendingChanges } from "@/src/modules/customers/queries";
 import type { FieldDiff } from "@/src/modules/customers/schema";
 import { ago } from "@/src/modules/dashboard/admin/components/ActivityFeed";
-import { formatDateTime } from "@/src/modules/dashboard/admin/types";
+import { formatDate, formatDateTime } from "@/src/modules/dashboard/admin/types";
 import { revisionLabel } from "@/src/modules/request-form/options";
 import { listPendingRevisions } from "@/src/modules/request-form/queries";
 
@@ -66,6 +66,7 @@ async function Approvals() {
             <ApprovalRow
               key={c.id}
               waitingFor={waiting(c) ? c.customer.customerCode : null}
+              submittedAt={c.createdAt}
               actions={<ReviewButtons changeId={c.id} customerName={c.customer.name} />}
             >
               <p className="text-sm text-slate-700">
@@ -101,6 +102,7 @@ async function Approvals() {
               <ApprovalRow
                 key={p.id}
                 waitingFor={waiting(p.rev) ? p.number : null}
+                submittedAt={p.rev.submittedAt}
                 actions={
                   <Link href={`/projects/${p.id}/request?rev=${p.rev.revisionNo}`} className={buttonClass("secondary")}>
                     Review {revisionLabel(p.rev.revisionNo)}
@@ -122,19 +124,18 @@ async function Approvals() {
   );
 }
 
-/** One pending item. While it waits for the QC Head, only its number (`waitingFor`) is sharp and nothing in it can be used. */
-function ApprovalRow({ waitingFor, actions, children }: { waitingFor: string | null; actions: ReactNode; children: ReactNode }) {
+/** One pending item. While it waits for the QC Head, only its number (`waitingFor`) and submission date are sharp and nothing in it can be used. */
+function ApprovalRow({ waitingFor, submittedAt, actions, children }: { waitingFor: string | null; submittedAt: Date; actions: ReactNode; children: ReactNode }) {
   return (
     <li className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-start lg:justify-between">
       <div inert={!!waitingFor} className={`min-w-0 ${waitingFor ? "blur-[2px] select-none" : ""}`}>{children}</div>
-      {waitingFor ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <span className="text-sm font-medium tabular-nums text-slate-900">{waitingFor}</span>
-          <Badge dot={false}><Clock {...iconProps} />Waiting for QC Head</Badge>
-        </div>
-      ) : (
-        actions
-      )}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+        {waitingFor && <span className="text-sm font-medium tabular-nums text-slate-900">{waitingFor}</span>}
+        <time dateTime={submittedAt.toISOString()} title={formatDateTime(submittedAt)} className="text-sm tabular-nums text-slate-500">
+          Submitted {formatDate(submittedAt)}
+        </time>
+        {waitingFor ? <Badge dot={false}><Clock {...iconProps} />Waiting for QC Head</Badge> : actions}
+      </div>
     </li>
   );
 }

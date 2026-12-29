@@ -8,6 +8,7 @@ import {
   FILTRATION_PARAMS,
   GAS_LABELS,
   INTEGRITY_TEST_LABELS,
+  PORE_SIZES,
   STERILIZATION_LABELS,
   STUDIES,
   STUDY_LABELS,
@@ -92,11 +93,13 @@ export function RequestView({
         <Facts
           items={[
             ["Type of membrane", f.membraneType],
+            ["Pore size", join(PORE_SIZES.filter((x) => f.poreSizes.includes(x)))],
             ["Type of filter", f.filterType && FILTER_TYPE_LABELS[f.filterType]],
             ["Size of filter", join(f.sizes)],
             ["Cat. No.", f.catNo],
             ["Sterilization condition", sterilizationText(f)],
-            ["No. of sterilization cycles", cyclesText(f)],
+            // Autoclave only; older revisions may hold cycles for other methods, so those still show.
+            ...(f.sterilization === "AUTOCLAVE" || f.cycles.length ? ([["No. of sterilization cycles", cyclesText(f)]] as const) : []),
           ]}
         />
       </Section>

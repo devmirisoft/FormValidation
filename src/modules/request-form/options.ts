@@ -2,7 +2,7 @@
 import type { ProjectStage, RequestStatus } from "@/src/generated/prisma/enums";
 import { STAGE_LABELS as OPEN_STAGE_LABELS } from "@/src/modules/dashboard/admin/types";
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 /** Server-enforced upload limit for attachments (shown as "100 MB"). */
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 export const MAX_SIGNATORIES = 3;
@@ -11,7 +11,7 @@ export const MAX_COMPONENTS = 100;
 export const SECTIONS = [
   { key: "customer", nav: "Customer", title: "Details of the customer", description: "Who the validation is for. Taken from the customer master." },
   { key: "studies", nav: "Studies", title: "Selection of the studies to be validated", description: "Tick mark on the studies to be performed under Process Specific Validation." },
-  { key: "filter", nav: "Filter", title: "Details of filter to be used for filtration", description: "Membrane, filter type and size, and how the filter is sterilized." },
+  { key: "filter", nav: "Filter", title: "Details of filter to be used for filtration", description: "Membrane, pore size, filter type and size, and how the filter is sterilized." },
   { key: "product", nav: "Test product", title: "Details of the test product to be validated", description: "Composition and properties of the drug or test product." },
   { key: "filtration", nav: "Filtration", title: "Parameters for filtration", description: "Minimum and maximum process conditions. The maximum can't be below the minimum." },
   { key: "disposition", nav: "Drug disposition", title: "Drug disposition procedure", description: "How the remaining drug is disposed of. Write it, attach a PDF, or both." },
@@ -48,6 +48,18 @@ export const MEMBRANE_TYPES = [
   "NYLON – Hydrophilic",
 ] as const;
 export const CUSTOM_OPTION_FIELDS = ["membraneType"] as const;
+
+export const PORE_SIZES = ["0.2 µm", "0.45 µm", "0.8 µm"] as const;
+export type PoreSize = (typeof PORE_SIZES)[number];
+/** Pore sizes Omsons recommends for a study; studies not listed have no recommendation. */
+const RECOMMENDED_PORE_SIZES: Partial<Record<Study, readonly PoreSize[]>> = {
+  ADSORPTION: ["0.2 µm", "0.45 µm"],
+  BACTERIAL_RETENTION: ["0.2 µm"],
+  EXTRACTABLE: ["0.2 µm", "0.45 µm"],
+};
+/** Recommended if any of the selected studies recommends it. */
+export const isRecommendedPoreSize = (size: PoreSize, studies: readonly Study[]) =>
+  studies.some((s) => RECOMMENDED_PORE_SIZES[s]?.includes(size) ?? false);
 
 export const FILTER_TYPES = ["CAPSULE", "CARTRIDGE", "MEMBRANE"] as const;
 export type FilterType = (typeof FILTER_TYPES)[number];

@@ -1,17 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import { CheckboxGrid } from "@/src/components/ui/CheckboxGrid";
+import { Toast } from "@/src/components/ui/Toast";
 
 import { INTEGRITY_TESTS, INTEGRITY_TEST_LABELS, STUDIES, STUDY_LABELS } from "../../options";
 import { TextArea, type SectionProps } from "./fields";
 
-/** Section 2. Integrity sub-options only exist while integrity study is ticked. */
+/**
+ * Section 2. Integrity sub-options only exist while integrity study is ticked. "All studies" also picks the
+ * diffusion flow test, with a heads-up, unless an integrity test is already chosen.
+ */
 export function StudiesSelection({ value, onChange, errors }: SectionProps<"studies">) {
   const integrity = value.selected.includes("INTEGRITY");
+  const [notice, setNotice] = useState(0); // the key: each new notice shows again for its full time
   return (
     <>
       <CheckboxGrid
         id="studies-selected"
+        allLabel="All studies"
         legend="Studies"
         required
         hint="Select at least one."
@@ -39,10 +46,18 @@ export function StudiesSelection({ value, onChange, errors }: SectionProps<"stud
             ) : undefined,
           };
         })}
-        onChange={(selected) =>
-          onChange({ selected, ...(selected.includes("INTEGRITY") ? {} : { integrityTests: [] }) })
-        }
+        onChange={(selected, viaAll) => {
+          if (!selected.includes("INTEGRITY")) {
+            setNotice(0);
+            return onChange({ selected, integrityTests: [] });
+          }
+          if (!viaAll) return onChange({ selected });
+          if (value.integrityTests.length) return onChange({ selected: [...STUDIES] });
+          onChange({ selected: [...STUDIES], integrityTests: ["DIFFUSION_FLOW"] });
+          setNotice((n) => n + 1);
+        }}
       />
+      {notice > 0 && <Toast key={notice} message="Diffusion flow test is selected for the integrity study. You can change it under Integrity study." />}
       <TextArea path="studies.remarks" label="Remarks" fullWidth errors={errors} value={value.remarks} onChange={(remarks) => onChange({ remarks })} rows={4} />
     </>
   );

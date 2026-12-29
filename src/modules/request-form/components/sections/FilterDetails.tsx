@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Dialog } from "@/src/components/ui/Dialog";
+import { Badge } from "@/src/components/ui/Badge";
 import { Button } from "@/src/components/ui/Button";
 import { CheckboxGrid, RadioGrid } from "@/src/components/ui/CheckboxGrid";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
@@ -15,8 +16,11 @@ import {
   FILTER_TYPES,
   FILTER_TYPE_LABELS,
   GAMMA_DOSES,
+  PORE_SIZES,
   STERILIZATION_LABELS,
   STERILIZATION_METHODS,
+  isRecommendedPoreSize,
+  type Study,
 } from "../../options";
 import { NumberField, TextField, type SectionProps } from "./fields";
 
@@ -25,9 +29,12 @@ export function FilterDetails({
   value,
   onChange,
   errors,
+  studies,
   membraneOptions,
   addMembrane,
 }: SectionProps<"filter"> & {
+  /** Selected studies; they decide which pore sizes are recommended. */
+  studies: readonly Study[];
   membraneOptions: string[];
   /** Saves a new membrane type for everyone; returns the stored value. */
   addMembrane: (name: string) => Promise<{ ok: true; value: string } | { ok: false; error?: string }>;
@@ -43,6 +50,21 @@ export function FilterDetails({
         error={errors["filter.membraneType"]}
         onChange={(membraneType) => onChange({ membraneType })}
         addMembrane={addMembrane}
+      />
+
+      <CheckboxGrid
+        id="filter-poreSizes"
+        legend="Pore size"
+        required
+        hint="Select one or more. Recommended sizes depend on the studies you selected."
+        columns="grid-cols-1 sm:grid-cols-3"
+        error={errors["filter.poreSizes"]}
+        value={value.poreSizes}
+        options={PORE_SIZES.map((size) => ({
+          value: size,
+          label: <>{size} {isRecommendedPoreSize(size, studies) && <Badge dot={false}>Recommended</Badge>}</>,
+        }))}
+        onChange={(poreSizes) => onChange({ poreSizes })}
       />
 
       <FieldRow id="filter-filterType" label="Type of filter" required error={errors["filter.filterType"]} horizontal>
@@ -97,7 +119,7 @@ export function FilterDetails({
         error={errors["filter.sterilization"]}
         value={value.sterilization}
         options={STERILIZATION_METHODS.map((m) => ({ value: m, label: STERILIZATION_LABELS[m] }))}
-        onChange={(sterilization) => onChange({ sterilization, autoclaveTempC: null, autoclaveTimeMin: null, gammaDoseKGy: null })}
+        onChange={(sterilization) => onChange({ sterilization, autoclaveTempC: null, autoclaveTimeMin: null, gammaDoseKGy: null, cycles: [], otherCycles: null })}
       >
         <Reveal show={value.sterilization === "AUTOCLAVE"} className="mt-4 space-y-3">
           <NumberField path="filter.autoclaveTempC" label="Temperature (°C)" required errors={errors} value={value.autoclaveTempC} onChange={(autoclaveTempC) => onChange({ autoclaveTempC })} min={1} max={200} />
@@ -118,21 +140,23 @@ export function FilterDetails({
         </Reveal>
       </RadioGrid>
 
-      <CheckboxGrid
-        id="filter-cycles"
-        legend="No. of sterilization cycles"
-        required
-        hint="Select at least one."
-        columns="grid-cols-3 sm:grid-cols-5"
-        error={errors["filter.cycles"]}
-        value={value.cycles}
-        options={CYCLE_OPTIONS.map((c) => ({ value: c, label: CYCLE_LABELS[c] }))}
-        onChange={(cycles) => onChange({ cycles, otherCycles: cycles.includes("OTHER") ? value.otherCycles : null })}
-      >
-        <Reveal show={value.cycles.includes("OTHER")} className="mt-4">
-          <NumberField path="filter.otherCycles" label="Other number of cycles" required hint="A whole number from 1 to 999." errors={errors} value={value.otherCycles} onChange={(otherCycles) => onChange({ otherCycles })} min={1} max={999} step="1" />
-        </Reveal>
-      </CheckboxGrid>
+      <Reveal show={value.sterilization === "AUTOCLAVE"}>
+        <CheckboxGrid
+          id="filter-cycles"
+          legend="No. of sterilization cycles"
+          required
+          hint="Select at least one."
+          columns="grid-cols-3 sm:grid-cols-5"
+          error={errors["filter.cycles"]}
+          value={value.cycles}
+          options={CYCLE_OPTIONS.map((c) => ({ value: c, label: CYCLE_LABELS[c] }))}
+          onChange={(cycles) => onChange({ cycles, otherCycles: cycles.includes("OTHER") ? value.otherCycles : null })}
+        >
+          <Reveal show={value.cycles.includes("OTHER")} className="mt-4">
+            <NumberField path="filter.otherCycles" label="Other number of cycles" required hint="A whole number from 1 to 999." errors={errors} value={value.otherCycles} onChange={(otherCycles) => onChange({ otherCycles })} min={1} max={999} step="1" />
+          </Reveal>
+        </CheckboxGrid>
+      </Reveal>
     </>
   );
 }

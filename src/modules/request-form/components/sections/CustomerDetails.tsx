@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { Badge } from "@/src/components/ui/Badge";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
-import { input } from "@/src/components/ui/styles";
+import { iconProps, input, menuItem } from "@/src/components/ui/styles";
+import { TypeableSelect } from "@/src/components/ui/TypeableSelect";
 import type { CustomerOption } from "../../queries";
 import type { CustomerSnapshot } from "../../schema";
 
@@ -22,35 +26,40 @@ export function CustomerDetails({
   onChange: (id: string) => void;
   error?: string;
 }) {
-  const [search, setSearch] = useState("");
   const selected = options.find((o) => o.id === customerId) ?? null;
-  const query = search.trim().toLowerCase();
-  const matches = options.filter((o) => `${o.name} ${o.code}`.toLowerCase().includes(query));
-  const choices = selected && !matches.includes(selected) ? [selected, ...matches] : matches;
+
+  // "New customer" opens in its own tab, so this request keeps its answers. Coming back reloads the customer list.
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (!creating) return;
+    const reload = () => router.refresh();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [creating, router]);
+
   return (
     <>
       {canChange ? (
         <FieldRow id="customer" label="Customer" required error={error} horizontal>
-          <label htmlFor="customer-search" className="sr-only">Search customers</label>
-          <input
-            id="customer-search"
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              document.getElementById("customer")?.focus();
-            }}
-            placeholder="Search by name or customer code"
-            aria-controls="customer"
-            className={`${input} mb-2`}
+          <TypeableSelect
+            {...fieldProps("customer", error)}
+            value={customerId}
+            options={options.map((o) => ({ value: o.id, label: `${o.name} · ${o.code}` }))}
+            onChange={onChange}
+            placeholder="Choose a customer"
+            searchLabel="Search by name or customer code"
+            noOptions="No active customers are available to select."
+            noMatches="No matching customers."
+            required
+            action={
+              <Link href="/customers/new" target="_blank" onClick={() => setCreating(true)} className={menuItem}>
+                <Plus {...iconProps} />
+                New customer
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
+            }
           />
-          <select {...fieldProps("customer", error)} value={customerId} aria-required="true" onChange={(e) => onChange(e.target.value)} className={input}>
-            <option value="">Choose a customer</option>
-            {choices.map((o) => <option key={o.id} value={o.id}>{o.name} · {o.code}</option>)}
-          </select>
-          {matches.length === 0 && <p role="status" className="mt-2 text-sm text-slate-600">{query ? "No matching customers." : "No active customers are available to select."}</p>}
         </FieldRow>
       ) : (
         <FieldRow id="customer" label="Customer" required error={error} horizontal>

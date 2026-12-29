@@ -13,6 +13,7 @@ import {
   GAS_TYPES,
   INTEGRITY_TESTS,
   INTEGRITY_TEST_LABELS,
+  PORE_SIZES,
   SECTIONS,
   STUDIES,
   STUDY_LABELS,
@@ -135,6 +136,12 @@ export function RequestPrint({
             <Row label="Type of Membrane">
               <Boxes>{membranes.map((m) => <Box key={m} on={f.membraneType === m}>{m}</Box>)}</Boxes>
             </Row>
+            {/* Requests submitted before pore size was added print as they were signed. */}
+            {(isDraft || f.poreSizes.length > 0) && (
+              <Row label="Pore Size">
+                <Boxes>{PORE_SIZES.map((x) => <Box key={x} on={f.poreSizes.includes(x)}>{x}</Box>)}</Boxes>
+              </Row>
+            )}
             <Row label="Type of Filter">
               <Boxes>{FILTER_TYPES.map((ft) => <Box key={ft} on={f.filterType === ft}>{FILTER_TYPE_LABELS[ft]}</Box>)}</Boxes>
             </Row>

@@ -309,6 +309,7 @@ export function RequestForm({
               value={v.filter}
               onChange={patch("filter")}
               errors={errors}
+              studies={v.studies.selected}
               membraneOptions={membraneOptions}
               addMembrane={(value) => addCustomOption({ field: "membraneType", value })}
             />

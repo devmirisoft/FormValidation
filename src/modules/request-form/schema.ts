@@ -9,6 +9,7 @@ import {
   INTEGRITY_TESTS,
   MAX_COMPONENTS,
   MAX_SIGNATORIES,
+  PORE_SIZES,
   STERILIZATION_METHODS,
   STUDIES,
   UNITS,
@@ -82,6 +83,7 @@ export const draftSchema = z.object({
     .object({
       /** A built-in MEMBRANE_TYPES label or a CustomOption value (checked on the server at submit). */
       membraneType: text(60),
+      poreSizes: z.array(z.enum(PORE_SIZES)).default([]),
       filterType: choice(FILTER_TYPES),
       sizes: z.array(z.string().max(20)).max(20).default([]),
       catNo: text(100),
@@ -141,6 +143,7 @@ function checkSubmit(d: RequestDraft, ctx: z.RefinementCtx) {
 
   const f = d.filter;
   if (!f.membraneType) issue(["filter", "membraneType"], "Choose the type of membrane.");
+  if (f.poreSizes.length === 0) issue(["filter", "poreSizes"], "Choose at least one pore size.");
   if (!f.filterType) issue(["filter", "filterType"], "Choose the type of filter.");
   if (f.sizes.length === 0) issue(["filter", "sizes"], "Choose at least one size.");
   else if (f.filterType && f.sizes.some((x) => !FILTER_SIZES[f.filterType!].includes(x))) {
@@ -154,15 +157,15 @@ function checkSubmit(d: RequestDraft, ctx: z.RefinementCtx) {
     else if (!Number.isInteger(f.autoclaveTimeMin) || f.autoclaveTimeMin < 1 || f.autoclaveTimeMin > 1440) {
       issue(["filter", "autoclaveTimeMin"], "Enter whole minutes from 1 to 1,440.");
     }
-  }
-  if (f.sterilization === "GAMMA" && f.gammaDoseKGy == null) issue(["filter", "gammaDoseKGy"], "Choose 25 kGy or 50 kGy.");
-  if (f.cycles.length === 0) issue(["filter", "cycles"], "Select at least one number of cycles.");
-  if (f.cycles.includes("OTHER")) {
-    if (f.otherCycles == null) issue(["filter", "otherCycles"], "Enter the number of cycles.");
-    else if (!Number.isInteger(f.otherCycles) || f.otherCycles < 1 || f.otherCycles > 999) {
-      issue(["filter", "otherCycles"], "Enter a whole number from 1 to 999.");
+    if (f.cycles.length === 0) issue(["filter", "cycles"], "Select at least one number of cycles.");
+    if (f.cycles.includes("OTHER")) {
+      if (f.otherCycles == null) issue(["filter", "otherCycles"], "Enter the number of cycles.");
+      else if (!Number.isInteger(f.otherCycles) || f.otherCycles < 1 || f.otherCycles > 999) {
+        issue(["filter", "otherCycles"], "Enter a whole number from 1 to 999.");
+      }
     }
   }
+  if (f.sterilization === "GAMMA" && f.gammaDoseKGy == null) issue(["filter", "gammaDoseKGy"], "Choose 25 kGy or 50 kGy.");
 
   const p = d.product;
   if (!p.name) issue(["product", "name"], "Enter the name of the test product.");
@@ -231,7 +234,8 @@ function normalize(d: RequestDraft): RequestDraft {
       autoclaveTempC: f.sterilization === "AUTOCLAVE" ? f.autoclaveTempC : null,
       autoclaveTimeMin: f.sterilization === "AUTOCLAVE" ? f.autoclaveTimeMin : null,
       gammaDoseKGy: f.sterilization === "GAMMA" ? f.gammaDoseKGy : null,
-      otherCycles: f.cycles.includes("OTHER") ? f.otherCycles : null,
+      cycles: f.sterilization === "AUTOCLAVE" ? f.cycles : [],
+      otherCycles: f.sterilization === "AUTOCLAVE" && f.cycles.includes("OTHER") ? f.otherCycles : null,
     },
     product: {
       ...p,

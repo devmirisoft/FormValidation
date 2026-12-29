@@ -1,6 +1,7 @@
 // Run: npx tsx --test tests/request-form.schema.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { PORE_SIZES, isRecommendedPoreSize, type Study } from "../src/modules/request-form/options";
 import { draftSchema, issuesToErrors, readDraft, sectionOf, submitSchema } from "../src/modules/request-form/schema";
 
 const valid = {
@@ -8,6 +9,7 @@ const valid = {
   studies: { selected: ["ADSORPTION", "INTEGRITY"], integrityTests: ["BUBBLE_POINT"], remarks: null },
   filter: {
     membraneType: "PES – Hydrophilic",
+    poreSizes: ["0.2 µm"],
     filterType: "CAPSULE",
     sizes: ['10"'],
     catNo: "OM-123",
@@ -95,6 +97,26 @@ test("filter rules: sizes follow type, autoclave and gamma fields, other cycles"
   assert.equal(errorsFor(patch("filter", { sterilization: "EO" }))["filter.autoclaveTempC"], undefined);
   assert.match(errorsFor(patch("filter", { otherCycles: null }))["filter.otherCycles"], /number of cycles/);
   assert.match(errorsFor(patch("filter", { otherCycles: 1000 }))["filter.otherCycles"], /1 to 999/);
+  assert.match(errorsFor(patch("filter", { cycles: [] }))["filter.cycles"], /at least one/);
+  const eo = submitSchema.parse(patch("filter", { sterilization: "EO", cycles: ["OTHER"], otherCycles: null }));
+  assert.deepEqual([eo.filter.cycles, eo.filter.otherCycles], [[], null], "cycles are autoclave only");
+});
+
+test("pore size is required to submit, and older snapshots without it still open", () => {
+  assert.match(errorsFor(patch("filter", { poreSizes: [] }))["filter.poreSizes"], /pore size/);
+  assert.equal(draftSchema.safeParse(patch("filter", { poreSizes: ["5 µm"] })).success, false);
+  const old = readDraft(patch("filter", { poreSizes: undefined }));
+  assert.deepEqual(old.filter.poreSizes, []);
+  assert.equal(old.filter.membraneType, valid.filter.membraneType);
+});
+
+test("recommended pore sizes follow the selected studies", () => {
+  const recommended = (...studies: Study[]) => PORE_SIZES.filter((x) => isRecommendedPoreSize(x, studies));
+  assert.deepEqual(recommended("ADSORPTION"), ["0.2 µm", "0.45 µm"]);
+  assert.deepEqual(recommended("BACTERIAL_RETENTION"), ["0.2 µm"]);
+  assert.deepEqual(recommended("EXTRACTABLE"), ["0.2 µm", "0.45 µm"]);
+  assert.deepEqual(recommended("BACTERIAL_RETENTION", "ADSORPTION"), ["0.2 µm", "0.45 µm"]);
+  assert.deepEqual(recommended("PHYSICOCHEMICAL", "THROUGHPUT", "INTEGRITY"), []);
 });
 
 test("integrity study needs a sub-option, and sub-options need integrity", () => {

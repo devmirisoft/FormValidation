@@ -175,7 +175,7 @@ function sampleRequest(c: SeedCustomer, signers: { name: string; designation: st
       salesRep: { name: c.assignedStaff.name, level: c.assignedStaff.staffLevel },
     },
     studies: { selected: ["BACTERIAL_RETENTION", "INTEGRITY", "EXTRACTABLE"], integrityTests: ["BUBBLE_POINT", "DIFFUSION_FLOW"], remarks: "Please share the protocol draft before sample dispatch." },
-    filter: { membraneType: "PES – Hydrophilic", filterType: "CAPSULE", sizes: ['10"', '20"'], catNo: "OM-CAP-PES-022", sterilization: "AUTOCLAVE", autoclaveTempC: 121, autoclaveTimeMin: 30, cycles: ["1", "5"] },
+    filter: { membraneType: "PES – Hydrophilic", poreSizes: ["0.2 µm"], filterType: "CAPSULE", sizes: ['10"', '20"'], catNo: "OM-CAP-PES-022", sterilization: "AUTOCLAVE", autoclaveTempC: 121, autoclaveTimeMin: 30, cycles: ["1", "5"] },
     product: {
       name: "Ceftriaxone sodium injection",
       components: [
