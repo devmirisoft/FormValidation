@@ -1,15 +1,15 @@
 // Run: npx tsx --test tests/permissions.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PERMISSIONS, ROLES, canSeeMoney, directReportLevelFor, isAtLeast, managerFor, managerLevelFor, staffRank, type ChainLevel, type StaffLevel } from "../src/lib/permissions";
+import { PERMISSIONS, ROLES, approvalStep, canAccess, canSeeMoney, directReportLevelFor, isAtLeast, managerFor, managerLevelFor, staffRank, type ChainLevel, type StaffLevel } from "../src/lib/permissions";
 import { userSchema, type ManagerLookup } from "../src/modules/staff/schema";
 
 test("QC Head access matches CLAUDE.md QC Head rules", () => {
   const qc = (m: keyof typeof PERMISSIONS) => PERMISSIONS[m].QC_HEAD;
   for (const m of ["dashboard", "protocol", "drugReceipt", "validationProcess", "finalClosure", "reports"] as const)
     assert.deepEqual(qc(m), ["view", "create", "edit"], m);
-  assert.deepEqual(qc("customerMaster"), ["view"]);
-  assert.deepEqual(qc("requestForm"), ["view"]);
+  assert.deepEqual(qc("customerMaster"), ["view", "approve"]);
+  assert.deepEqual(qc("requestForm"), ["view", "approve"]);
   for (const m of ["staffMaster", "agreement", "accounts"] as const) assert.deepEqual(qc(m), [], m);
   // Only the QC Head writes drug receipts and validation steps.
   for (const r of ROLES.filter((r) => r !== "QC_HEAD")) {
@@ -18,6 +18,14 @@ test("QC Head access matches CLAUDE.md QC Head rules", () => {
   }
   assert.equal(canSeeMoney("QC_HEAD"), false);
   assert.equal(canSeeMoney("STAFF"), true);
+});
+
+test("approvals: QC Head first, then admin, nobody else", () => {
+  assert.equal(approvalStep({ qcApprovedAt: null }), "QC_HEAD");
+  assert.equal(approvalStep({ qcApprovedAt: new Date() }), "ADMIN");
+  for (const m of ["customerMaster", "requestForm"] as const)
+    assert.deepEqual(ROLES.filter((r) => (PERMISSIONS[m][r] as readonly string[]).includes("approve")), ["ADMIN", "QC_HEAD"], m);
+  assert.deepEqual(ROLES.filter((r) => canAccess(r, "approvals")), ["ADMIN", "QC_HEAD"]);
 });
 
 test("hierarchy order: NSM > RSM > ASM > SM", () => {

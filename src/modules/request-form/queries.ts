@@ -2,7 +2,7 @@ import { cache } from "react";
 import type { Prisma, ProjectStage, RequestStatus } from "@/src/generated/prisma/client";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
-import { can } from "@/src/lib/permissions";
+import { approvalStep, can } from "@/src/lib/permissions";
 import { customerScopeWhere, type ScopeUser } from "@/src/lib/scope";
 import { DESIGNATION_LABELS } from "@/src/modules/customers/options";
 import { FILTER_TYPES, MEMBRANE_TYPES, PROJECT_STAGES, REQUEST_STATUSES, type FilterType } from "./options";
@@ -36,6 +36,7 @@ const projectInclude = {
         orderBy: { revisionNo: "asc" },
         include: {
           createdBy: { select: { name: true, role: true } },
+          qcApprovedBy: { select: { name: true } },
           approvedBy: { select: { name: true } },
           rejectedBy: { select: { name: true } },
           signatories: { orderBy: { order: "asc" } },
@@ -122,17 +123,6 @@ export async function listCustomerOptions(user: ScopeUser, opts: { include?: str
 export async function listMembraneOptions(): Promise<string[]> {
   const custom = await db.customOption.findMany({ where: { field: "membraneType" }, orderBy: { createdAt: "asc" }, select: { value: true } });
   return [...MEMBRANE_TYPES, ...custom.map((c) => c.value)];
-}
-
-/**
- * Customer revisions are approved by the customer's assigned staff, anyone above them in the chain, or an admin.
- * For STAFF that is exactly "the customer is in my scope" (scope = me + everyone below me).
- */
-export async function canApproveRevision(user: ScopeUser, customerId: string): Promise<boolean> {
-  if (user.role === "ADMIN") return true;
-  if (user.role !== "STAFF") return false;
-  const hit = await db.customer.findFirst({ where: { AND: [await customerScopeWhere(user), { id: customerId }] }, select: { id: true } });
-  return !!hit;
 }
 
 // ─── List (/projects) ────────────────────────────────────────────────────────
@@ -227,9 +217,12 @@ export async function listProjects(user: ScopeUser, f: ProjectFilters) {
   return { rows, total };
 }
 
-/** Customer revisions waiting for `user`'s decision (same rule as canApproveRevision: admins, or staff whose scope holds the customer). */
+/**
+ * Submissions waiting for approval, oldest first. The QC Head gets the ones at their step; admins get all of
+ * them, including those still with the QC Head (approvalStep), which the page shows blurred.
+ */
 export async function listPendingRevisions(user: ScopeUser) {
-  if (user.role !== "ADMIN" && user.role !== "STAFF") return [];
+  if (!can(user, "requestForm", "approve")) return [];
   const projects = await db.project.findMany({
     where: { AND: [await projectScopeWhere(user), { requestForm: { status: "REVISION_PENDING_APPROVAL" } }] },
     orderBy: { updatedAt: "asc" },
@@ -242,7 +235,7 @@ export async function listPendingRevisions(user: ScopeUser) {
           revisions: {
             orderBy: { revisionNo: "desc" },
             take: 1,
-            select: { revisionNo: true, reason: true, submittedAt: true, createdBy: { select: { name: true } } },
+            select: { revisionNo: true, reason: true, submittedAt: true, qcApprovedAt: true, qcApprovedBy: { select: { name: true } }, createdBy: { select: { name: true } } },
           },
         },
       },
@@ -250,6 +243,6 @@ export async function listPendingRevisions(user: ScopeUser) {
   });
   return projects.flatMap((p) => {
     const rev = p.requestForm?.revisions[0];
-    return rev?.submittedAt ? [{ ...p, rev: { ...rev, submittedAt: rev.submittedAt } }] : [];
+    return rev?.submittedAt && (user.role === "ADMIN" || approvalStep(rev) === user.role) ? [{ ...p, rev: { ...rev, submittedAt: rev.submittedAt } }] : [];
   });
 }

@@ -8,13 +8,14 @@ import { Prisma } from "@/src/generated/prisma/client";
 import { requestContext } from "@/src/lib/audit";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
-import { can } from "@/src/lib/permissions";
+import { notify, userIdsInRole } from "@/src/lib/notify";
+import { approvalStep, can } from "@/src/lib/permissions";
 import { customerScopeWhere } from "@/src/lib/scope";
 import { newStorageKey, sniffMime, storage, type AllowedMime } from "@/src/lib/storage";
 
 import { nextProjectNumber } from "./numbering";
 import { MAX_UPLOAD_BYTES, MEMBRANE_TYPES, SCHEMA_VERSION, UPLOAD_KINDS, revisionLabel, type UploadKind } from "./options";
-import { canApproveRevision, customerSelect, getProject, listMembraneOptions, projectScopeWhere, toSnapshot, type SessionUser } from "./queries";
+import { customerSelect, getProject, listMembraneOptions, projectScopeWhere, toSnapshot, type SessionUser } from "./queries";
 import {
   customOptionSchema,
   draftSchema,
@@ -81,6 +82,7 @@ function audit(tx: Tx, ctx: Ctx, action: string, projectId: string, meta: Prisma
 
 const refresh = (projectId: string) => {
   revalidatePath("/projects");
+  revalidatePath("/approvals");
   revalidatePath(`/projects/${projectId}`, "layout");
   revalidatePath(`/fillForm/${projectId}`);
 };
@@ -113,7 +115,7 @@ async function editableDraft(user: SessionUser, projectId: string) {
           id: true,
           status: true,
           currentRevisionId: true,
-          revisions: { orderBy: { revisionNo: "desc" }, take: 1, select: { id: true, revisionNo: true, submittedAt: true, updatedAt: true, reason: true, createdBy: { select: { role: true } } } },
+          revisions: { orderBy: { revisionNo: "desc" }, take: 1, select: { id: true, revisionNo: true, submittedAt: true, updatedAt: true, reason: true } },
         },
       },
     },
@@ -230,7 +232,7 @@ async function persistRequest(raw: unknown, submit: boolean) {
           if (existing.requestForm?.status === "CANCELLED") throw new ActionError("This request has been cancelled.");
           if (existing.createdById !== user.id || existing.customerId !== customer.id || !rev) notFound();
           if (submit && !rev.submittedAt) throw new ActionError("The draft was already created. Reopen it before submitting.");
-          return { ok: true as const, id: existing.id, number: existing.number, savedAt: rev.updatedAt.toISOString(), links: [] as PendingLink[] };
+          return { ok: true as const, id: existing.id, number: existing.number, savedAt: rev.updatedAt.toISOString() };
         }
       } else if (found) {
         const current = await lockRequest(tx, found.project.form.id);
@@ -298,43 +300,39 @@ async function persistRequest(raw: unknown, submit: boolean) {
           });
       if (!saved) throw new ActionError("A newer draft is available. Reload the page before saving.");
 
-      const result = { ok: true as const, id: project.id, number: project.number, savedAt: saved.updatedAt.toISOString(), links: [] as PendingLink[] };
-      const needsApproval = revisionNo > 0 && (user.role === "CUSTOMER" || found?.rev.createdBy.role === "CUSTOMER");
+      const result = { ok: true as const, id: project.id, number: project.number, savedAt: saved.updatedAt.toISOString() };
       if (!submit) {
         if (found) await tx.project.update({
           where: { id: project.id },
           data: project.form.currentRevisionId ? { updatedAt: now } : { ...denorm(data), customerId: customer.id },
         });
         await audit(tx, ctx, "REQUEST_DRAFT_SAVED", project.id, { revisionNo, autosave });
-      } else if (needsApproval) {
+      } else {
+        // Signatories get their links only once the QC Head and then an admin approve (approveRevision).
+        const inEffect = project.form.currentRevisionId;
         await tx.pendingChange.create({
           data: {
             entity: "RequestRevision",
             entityId: saved.id,
             customerId: customer.id,
             requestedById: user.id,
-            changes: { revision: { from: project.form.currentRevisionId, to: saved.id } },
+            changes: { revision: { from: inEffect, to: saved.id } },
           },
         });
-        await tx.requestForm.update({ where: { id: project.form.id }, data: { status: "REVISION_PENDING_APPROVAL" } });
-        await tx.project.update({ where: { id: project.id }, data: { updatedAt: now } });
-        await tx.notification.create({
-          data: {
-            userId: customer.assignedStaffId,
-            title: `Revision ${revisionLabel(revisionNo)} of ${project.number} needs your approval`,
-            body: `${customer.name}: ${found?.rev.reason ?? ""}`.slice(0, 500),
-            href: `/projects/${project.id}/request?rev=${revisionNo}`,
-          },
-        });
-        await audit(tx, ctx, "REQUEST_REVISION_SUBMITTED", project.id, { revisionNo });
-      } else {
-        result.links = await createSignatories(tx, saved.id, data.signatories);
         await tx.requestForm.update({
           where: { id: project.form.id },
-          data: { status: "AWAITING_SIGNATURES", currentRevisionId: saved.id, submittedAt: now, signedAt: null },
+          data: { status: "REVISION_PENDING_APPROVAL", ...(inEffect ? {} : { submittedAt: now }) },
         });
-        if (found) await tx.project.update({ where: { id: project.id }, data: { ...denorm(data), customerId: customer.id } });
-        await audit(tx, ctx, "REQUEST_SUBMITTED", project.id, { revisionNo, signatories: data.signatories.length });
+        if (found) await tx.project.update({
+          where: { id: project.id },
+          data: inEffect ? { updatedAt: now } : { ...denorm(data), customerId: customer.id },
+        });
+        await notify(tx, await userIdsInRole(tx, "QC_HEAD"), {
+          title: `${revisionLabel(revisionNo)} of ${project.number} needs your approval`,
+          body: [customer.name, found?.rev.reason].filter(Boolean).join(": ").slice(0, 500),
+          href: `/projects/${project.id}/request?rev=${revisionNo}`,
+        });
+        await audit(tx, ctx, revisionNo ? "REQUEST_REVISION_SUBMITTED" : "REQUEST_SUBMITTED", project.id, { revisionNo });
       }
       return result;
     });
@@ -350,9 +348,8 @@ export async function saveDraft(raw: unknown): Promise<{ ok: true; id: string; s
 export async function submitRequest(raw: unknown): Promise<{ ok: true; href: string } | Fail> {
   const result = await persistRequest(raw, true);
   if (!result.ok) return result;
-  const failed = await sendSignLinks(result.links, result.number);
   refresh(result.id);
-  return { ok: true, href: `/projects/${result.id}/request${failed ? "?signingEmail=failed" : ""}` };
+  return { ok: true, href: `/projects/${result.id}/request` };
 }
 
 const projectIdSchema = z.string().min(1).max(64);
@@ -400,74 +397,98 @@ export async function startRevision(raw: unknown): Promise<ActionResult> {
   redirect(`/fillForm/${project.id}`);
 }
 
-/** The customer revision waiting for `user`'s decision, or why there isn't one. */
+/** The submission waiting for `user`'s decision, or why there isn't one. */
 async function pendingRevision(user: SessionUser, projectId: string, revisionId: string) {
+  if (!can(user, "requestForm", "approve")) return "Only the QC Head and admins can review requests.";
   const project = await getProject(user, projectId);
   if (!project) return NOT_FOUND;
-  if (project.form.status !== "REVISION_PENDING_APPROVAL") return "No revision is waiting for approval.";
-  if (!(await canApproveRevision(user, project.customer.id))) return "Only the assigned staff member, their managers or an admin can review this revision.";
+  if (project.form.status !== "REVISION_PENDING_APPROVAL") return "Nothing is waiting for approval on this request.";
   const rev = project.latest;
   if (rev.id !== revisionId || !rev.submittedAt || rev.approvedAt || rev.rejectedAt) return "This revision is no longer waiting for approval.";
-  return { project, rev };
+  const step = approvalStep(rev);
+  if (step !== user.role) return step === "QC_HEAD" ? "The QC Head has to approve this first." : "The QC Head already approved this. It's waiting for an admin.";
+  return { project, rev: { ...rev, submittedAt: rev.submittedAt }, step };
 }
 
-async function lockPendingRevision(tx: Tx, formId: string, revisionId: string) {
+/** Records one step's decision under the request lock. Fails if the step was decided since `rev` was read. */
+async function decideRevision(
+  tx: Tx,
+  formId: string,
+  rev: { id: string; qcApprovedAt: Date | null },
+  decision: Prisma.RequestRevisionUncheckedUpdateManyInput,
+) {
   const current = await lockRequest(tx, formId);
   if (!current || current.status !== "REVISION_PENDING_APPROVAL" || current.stage === "LOCKED") {
     throw new ActionError("This revision is no longer waiting for approval.");
   }
-  const latest = await tx.requestRevision.findFirst({
-    where: { requestFormId: formId }, orderBy: { revisionNo: "desc" }, select: { id: true },
+  const { count } = await tx.requestRevision.updateMany({
+    where: { id: rev.id, approvedAt: null, rejectedAt: null, qcApprovedAt: rev.qcApprovedAt },
+    data: decision,
   });
-  if (latest?.id !== revisionId) throw new ActionError("This revision has already been reviewed.");
+  if (count !== 1) throw new ActionError("This revision was already reviewed. Reload the page.");
   return current;
 }
 
+/** QC Head: passes it to the admins. Admin: puts the revision in effect and emails the signatories. */
 export async function approveRevision(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await session();
   const input = reviewInput.safeParse(raw);
   if (!input.success) return fail(NOT_FOUND);
   const found = await pendingRevision(user, input.data.projectId, input.data.revisionId);
   if (typeof found === "string") return fail(found);
-  const { project, rev } = found;
-  const data = readDraft(rev.data);
+  const { project, rev, step } = found;
+  const label = revisionLabel(rev.revisionNo);
+  const change = { entity: "RequestRevision", entityId: rev.id, status: "PENDING" } as const;
 
+  if (step === "QC_HEAD") {
+    const result = await attempt(async () => {
+      await inTx(async (tx) => {
+        const approved = { qcApprovedById: user.id, qcApprovedAt: new Date() };
+        await decideRevision(tx, project.form.id, rev, approved);
+        await tx.pendingChange.updateMany({ where: change, data: approved });
+        await notify(tx, await userIdsInRole(tx, "ADMIN"), {
+          title: `${label} of ${project.number} needs your approval`,
+          body: `${project.customer.name}: approved by ${user.name}, QC Head.`,
+          href: `/projects/${project.id}/request?rev=${rev.revisionNo}`,
+        });
+        await audit(tx, ctx, "REQUEST_REVISION_QC_APPROVED", project.id, { revisionNo: rev.revisionNo });
+      });
+      return { ok: true as const, message: `${label} approved. An admin reviews it next.` };
+    });
+    if (result.ok) refresh(project.id);
+    return result;
+  }
+
+  const data = readDraft(rev.data);
   let links: PendingLink[] = [];
   const result = await attempt(async () => {
     links = await inTx(async (tx) => {
-        const now = new Date();
-      await lockPendingRevision(tx, project.form.id, rev.id);
-      const { count } = await tx.requestForm.updateMany({
-        where: { id: project.form.id, status: "REVISION_PENDING_APPROVAL" },
-        data: { status: "AWAITING_SIGNATURES", currentRevisionId: rev.id, submittedAt: now, signedAt: null },
+      const now = new Date();
+      await decideRevision(tx, project.form.id, rev, { approvedById: user.id, approvedAt: now });
+      await tx.requestForm.update({
+        where: { id: project.form.id },
+        data: { status: "AWAITING_SIGNATURES", currentRevisionId: rev.id, submittedAt: rev.submittedAt, signedAt: null },
       });
-      if (count !== 1) throw new ActionError("This revision was already reviewed.");
-      await tx.requestRevision.update({ where: { id: rev.id }, data: { approvedById: user.id, approvedAt: now } });
-      await tx.pendingChange.updateMany({
-        where: { entity: "RequestRevision", entityId: rev.id, status: "PENDING" },
-        data: { status: "APPROVED", reviewedById: user.id, reviewedAt: now },
-      });
+      await tx.pendingChange.updateMany({ where: change, data: { status: "APPROVED", reviewedById: user.id, reviewedAt: now } });
       const pending = await createSignatories(tx, rev.id, data.signatories);
       await tx.project.update({ where: { id: project.id }, data: denorm(data) });
-      await tx.notification.create({
-        data: {
-          userId: rev.createdById,
-          title: `Revision ${revisionLabel(rev.revisionNo)} of ${project.number} was approved`,
-          body: "It is ready for the signatories.",
-          href: `/projects/${project.id}/request`,
-        },
+      await notify(tx, [rev.createdById], {
+        title: `${label} of ${project.number} was approved`,
+        body: "It has been sent to the signatories.",
+        href: `/projects/${project.id}/request`,
       });
-      await audit(tx, ctx, "REQUEST_REVISION_APPROVED", project.id, { revisionNo: rev.revisionNo });
+      await audit(tx, ctx, "REQUEST_REVISION_APPROVED", project.id, { revisionNo: rev.revisionNo, signatories: pending.length });
       return pending;
     });
-    return { ok: true as const, message: `${revisionLabel(rev.revisionNo)} approved and sent for signature.` };
+    return { ok: true as const, message: `${label} approved and sent for signature.` };
   });
   if (!result.ok) return result;
   const failed = await sendSignLinks(links, project.number);
   refresh(project.id);
-  return failed ? { ok: true, message: "Revision approved. Some signing emails could not be sent. Use Resend link to try again." } : result;
+  return failed ? { ok: true, message: `${label} approved. Some signing emails could not be sent. Use Resend link to try again.` } : result;
 }
 
+/** Either step can reject. The revision in effect stays; a rejected first submission reopens as a draft to correct. */
 export async function rejectRevision(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await session();
   const input = reviewInput.extend({ note: reasonSchema }).safeParse(raw);
@@ -475,34 +496,42 @@ export async function rejectRevision(raw: unknown): Promise<ActionResult> {
   const found = await pendingRevision(user, input.data.projectId, input.data.revisionId);
   if (typeof found === "string") return fail(found);
   const { project, rev } = found;
-
+  const { note } = input.data;
+  const label = revisionLabel(rev.revisionNo);
 
   const result = await attempt(async () => {
     await inTx(async (tx) => {
-      const current = await lockPendingRevision(tx, project.form.id, rev.id);
-      const status = current.signedAt ? "SIGNED" : "AWAITING_SIGNATURES";
-      const { count } = await tx.requestForm.updateMany({ where: { id: project.form.id, status: "REVISION_PENDING_APPROVAL" }, data: { status } });
-      if (count !== 1) throw new ActionError("This revision was already reviewed.");
       const now = new Date();
-      await tx.requestRevision.update({
-        where: { id: rev.id },
-        data: { rejectedById: user.id, rejectedAt: now, rejectionNote: input.data.note },
+      const current = await decideRevision(tx, project.form.id, rev, { rejectedById: user.id, rejectedAt: now, rejectionNote: note });
+      const inEffect = current.currentRevisionId;
+      await tx.requestForm.update({
+        where: { id: project.form.id },
+        data: inEffect ? { status: current.signedAt ? "SIGNED" : "AWAITING_SIGNATURES" } : { status: "DRAFT", submittedAt: null },
       });
+      if (!inEffect) {
+        await tx.requestRevision.create({
+          data: {
+            requestFormId: project.form.id,
+            revisionNo: rev.revisionNo + 1,
+            schemaVersion: SCHEMA_VERSION,
+            data: json(readDraft(rev.data)),
+            reason: `${label} was rejected: ${note}`,
+            createdById: rev.createdById,
+          },
+        });
+      }
       await tx.pendingChange.updateMany({
         where: { entity: "RequestRevision", entityId: rev.id, status: "PENDING" },
-        data: { status: "REJECTED", reviewedById: user.id, reviewedAt: now, reviewNote: input.data.note },
+        data: { status: "REJECTED", reviewedById: user.id, reviewedAt: now, reviewNote: note },
       });
-      await tx.notification.create({
-        data: {
-          userId: rev.createdById,
-          title: `Revision ${revisionLabel(rev.revisionNo)} of ${project.number} was rejected`,
-          body: input.data.note,
-          href: `/projects/${project.id}/request?rev=${rev.revisionNo}`,
-        },
+      await notify(tx, [rev.createdById], {
+        title: `${label} of ${project.number} was rejected`,
+        body: note,
+        href: `/projects/${project.id}/request?rev=${rev.revisionNo}`,
       });
-      await audit(tx, ctx, "REQUEST_REVISION_REJECTED", project.id, { revisionNo: rev.revisionNo, note: input.data.note });
+      await audit(tx, ctx, "REQUEST_REVISION_REJECTED", project.id, { revisionNo: rev.revisionNo, note });
     });
-    return { ok: true as const, message: `${revisionLabel(rev.revisionNo)} rejected. The requester has been notified.` };
+    return { ok: true as const, message: `${label} rejected. The requester has been notified.` };
   });
   if (result.ok) refresh(project.id);
   return result;

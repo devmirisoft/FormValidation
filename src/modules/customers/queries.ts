@@ -182,13 +182,21 @@ export async function listFilterStaff(user: ScopeUser) {
 }
 
 /** Pending change requests for customers in `user`'s scope. */
+/** Pending customer changes, oldest first: the QC Head's own step, or everything for admins (see listPendingRevisions). */
 export async function listPendingChanges(user: ScopeUser) {
+  if (!can(user, "customerMaster", "approve")) return [];
   const changes = await db.pendingChange.findMany({
-    where: { status: "PENDING", entity: { in: [...CUSTOMER_CHANGE_ENTITIES] }, customer: await customerScopeWhere(user) },
+    where: {
+      status: "PENDING",
+      entity: { in: [...CUSTOMER_CHANGE_ENTITIES] },
+      customer: await customerScopeWhere(user),
+      ...(user.role === "ADMIN" ? {} : { qcApprovedAt: null }),
+    },
     orderBy: { createdAt: "asc" },
     include: {
       customer: { select: { id: true, name: true, customerCode: true } },
       requestedBy: { select: { name: true } },
+      qcApprovedBy: { select: { name: true } },
     },
   });
   const contactIds = changes.filter((c) => c.entity === "CustomerContact").map((c) => c.entityId);

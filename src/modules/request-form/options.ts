@@ -15,7 +15,7 @@ export const SECTIONS = [
   { key: "product", nav: "Test product", title: "Details of the test product to be validated", description: "Composition and properties of the drug or test product." },
   { key: "filtration", nav: "Filtration", title: "Parameters for filtration", description: "Minimum and maximum process conditions. The maximum can't be below the minimum." },
   { key: "disposition", nav: "Drug disposition", title: "Drug disposition procedure", description: "How the remaining drug is disposed of. Write it, attach a PDF, or both." },
-  { key: "signatories", nav: "Signatories", title: "Signatories (customer)", description: "One to three people who sign by email with a one-time code after you submit." },
+  { key: "signatories", nav: "Signatories", title: "Signatories (customer)", description: "One to three people who sign by email with a one-time code once Omsons approves the request." },
 ] as const;
 export type SectionKey = (typeof SECTIONS)[number]["key"];
 export const sectionAnchor = (key: SectionKey) => `section-${key}`;
@@ -101,7 +101,7 @@ export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
   SUBMITTED: "Submitted",
   AWAITING_SIGNATURES: "Awaiting signatures",
   SIGNED: "Signed",
-  REVISION_PENDING_APPROVAL: "Revision pending approval",
+  REVISION_PENDING_APPROVAL: "Pending approval",
   CANCELLED: "Cancelled",
 };
 export const REQUEST_STATUSES = Object.keys(REQUEST_STATUS_LABELS) as RequestStatus[];

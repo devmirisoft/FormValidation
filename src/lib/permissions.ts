@@ -34,7 +34,7 @@ const MODULE_ACCESS: Record<AppModule, readonly Role[]> = {
   customers: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"], // = PERMISSIONS.customerMaster view
   staff: ["ADMIN"],
   accounts: ["ADMIN", "STAFF", "CUSTOMER"], // = PERMISSIONS.accounts; never the QC Head (no money)
-  approvals: ["ADMIN", "STAFF", "QC_HEAD"],
+  approvals: ["ADMIN", "QC_HEAD"], // = PERMISSIONS "approve"
   reports: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"],
   notifications: ["ADMIN", "STAFF", "CUSTOMER", "QC_HEAD"],
 };
@@ -65,10 +65,10 @@ const NONE = [] as const satisfies readonly Action[];
 export const PERMISSIONS: Record<PermissionModule, Record<Role, readonly Action[]>> = {
   //                  ADMIN         STAFF          CUSTOMER        QC_HEAD
   dashboard:         { ADMIN: YES,  STAFF: YES,    CUSTOMER: YES,  QC_HEAD: YES },
-  // approve: "Customer edits need approval" — staff (within scope) and admins review customer change requests.
-  customerMaster:    { ADMIN: [...YES, "approve"], STAFF: [...YES, "approve"], CUSTOMER: VIEW, QC_HEAD: VIEW },
+  // approve: customer change requests and request forms take two approvals, QC Head then admin (approvalStep).
+  customerMaster:    { ADMIN: [...YES, "approve"], STAFF: YES, CUSTOMER: VIEW, QC_HEAD: [...VIEW, "approve"] },
   staffMaster:       { ADMIN: YES,  STAFF: YES,    CUSTOMER: NONE, QC_HEAD: NONE },
-  requestForm:       { ADMIN: YES,  STAFF: YES,    CUSTOMER: YES,  QC_HEAD: VIEW }, // QC Head: VIEW until confirmed (CLAUDE.md)
+  requestForm:       { ADMIN: [...YES, "approve"], STAFF: YES, CUSTOMER: YES, QC_HEAD: [...VIEW, "approve"] },
   // approve: admins review customer change requests. CUSTOMER "YES" = sign + request changes, never edit the text.
   agreement:         { ADMIN: [...YES, "approve"], STAFF: VIEW, CUSTOMER: YES, QC_HEAD: NONE },
   accounts:          { ADMIN: YES,  STAFF: YES,    CUSTOMER: YES,  QC_HEAD: NONE },
@@ -88,6 +88,9 @@ export const canSeeMoney = (role: Role): boolean => role !== "QC_HEAD";
 /** Role check only. Data scope (whose records) is lib/scope.ts; server actions must check both. */
 export const can = (user: { role: Role }, module: PermissionModule, action: Action): boolean =>
   PERMISSIONS[module][user.role].includes(action);
+
+/** Whose turn it is on a pending approval: the QC Head first, then an admin. Nobody can skip or swap steps. */
+export const approvalStep = (pending: { qcApprovedAt: Date | null }): "QC_HEAD" | "ADMIN" => (pending.qcApprovedAt ? "ADMIN" : "QC_HEAD");
 
 /** The reporting chain, highest first. Each level reports to the one directly above it. */
 export const STAFF_LEVELS = ["NSM", "RSM", "ASM", "SM"] as const satisfies readonly StaffLevel[];

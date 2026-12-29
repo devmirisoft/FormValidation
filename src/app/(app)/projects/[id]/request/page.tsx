@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { Download, History, Pencil, Printer } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { buttonClass } from "@/src/components/ui/Button";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { card, iconProps, textLink } from "@/src/components/ui/styles";
-import { can } from "@/src/lib/permissions";
+import { approvalStep, can } from "@/src/lib/permissions";
 import { signedUrl } from "@/src/lib/storage";
 import { Loading } from "@/src/modules/customers/components/Loading";
 import { formatDate } from "@/src/modules/dashboard/admin/types";
@@ -14,15 +15,15 @@ import { RequestView } from "@/src/modules/request-form/components/RequestView";
 import { RevisionBadge } from "@/src/modules/request-form/components/RevisionHistory";
 import { SectionNav } from "@/src/modules/request-form/components/SectionNav";
 import { revisionLabel, revisionState } from "@/src/modules/request-form/options";
-import { canApproveRevision, loadProject, toSnapshot } from "@/src/modules/request-form/queries";
+import { loadProject, toSnapshot } from "@/src/modules/request-form/queries";
 import { isSigningOpen } from "@/src/modules/request-form/signing";
 import { readDraft } from "@/src/modules/request-form/schema";
 
 export default function Page(props: PageProps<"/projects/[id]/request">) {
   return (
-    <Suspense fallback={<Loading label="Loading request…" />}>
+    <PageTransition fallback={<Loading label="Loading request…" />}>
       <RequestPage params={props.params} searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 
@@ -42,7 +43,7 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
   const cancelled = form.status === "CANCELLED";
   const canEdit = can(user, "requestForm", "edit") && !cancelled && project.stage !== "LOCKED";
   const draftOpen = !latest.submittedAt && !cancelled;
-  const canApprove = state === "PENDING" && (await canApproveRevision(user, project.customer.id));
+  const canApprove = state === "PENDING" && can(user, "requestForm", "approve") && approvalStep(rev) === user.role;
   const canRevise = canEdit && !!latest.submittedAt && (form.status === "AWAITING_SIGNATURES" || form.status === "SIGNED") && project.stage !== "LOCKED";
   const canResend = canEdit && user.role !== "CUSTOMER" && isSigningOpen(form) && rev.id === form.currentRevisionId;
   const base = `/projects/${project.id}/request`;
@@ -50,12 +51,12 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
 
   const data = readDraft(rev.data);
   const notes: ReactNode[] = [];
-  if (search.signingEmail === "failed") notes.push(user.role === "CUSTOMER"
-    ? "Your request was submitted. Some signing emails could not be sent. Contact Omsons for new links."
-    : "The request was submitted. Some signing emails could not be sent. Use Resend link to try again.");
   if (cancelled) notes.push(<>This request was cancelled{project.cancelledReason ? `: ${project.cancelledReason}` : "."}</>);
   if (state === "PENDING") {
-    notes.push(canApprove ? `${revisionLabel(rev.revisionNo)} was submitted by ${rev.createdBy.name} and needs your approval. Reason: ${rev.reason ?? "—"}` : `${revisionLabel(rev.revisionNo)} is waiting for approval by Omsons.`);
+    const approver = user.role === "CUSTOMER" ? "Omsons" : approvalStep(rev) === "QC_HEAD" ? "the QC Head" : "an admin";
+    notes.push(canApprove
+      ? `${revisionLabel(rev.revisionNo)} was submitted by ${rev.createdBy.name} and needs your approval.${rev.reason ? ` Reason: ${rev.reason}` : ""}`
+      : `${revisionLabel(rev.revisionNo)} is waiting for approval by ${approver}.`);
   }
   if (state === "REJECTED") notes.push(`${revisionLabel(rev.revisionNo)} was rejected by ${rev.rejectedBy?.name ?? "Omsons"}: ${rev.rejectionNote ?? ""}`);
   if (current && rev.id !== current.id) {
@@ -64,7 +65,10 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
   if (form.status === "REVISION_PENDING_APPROVAL" && rev.id !== latest.id) {
     notes.push(<>{revisionLabel(latest.revisionNo)} is waiting for approval. <Link href={`${base}?rev=${latest.revisionNo}`} className={textLink}>Review {revisionLabel(latest.revisionNo)}</Link></>);
   }
-  if (draftOpen && rev.id !== latest.id) notes.push(`${revisionLabel(latest.revisionNo)} is being drafted. This revision stays in effect until it's submitted.`);
+  if (draftOpen && rev.id !== latest.id) notes.push(current
+    ? `${revisionLabel(latest.revisionNo)} is being drafted. ${revisionLabel(current.revisionNo)} stays in effect until it's approved.`
+    : `${revisionLabel(latest.revisionNo)} is open to correct and submit again.`);
+  if (state === "DRAFT" && !current && rev.reason) notes.push(rev.reason);
 
   return (
     <>
@@ -87,8 +91,8 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
           <a href={`/api/projects/${project.id}/request/pdf${revQuery}`} className={buttonClass("secondary")}>
             <Download {...iconProps} /> Download PDF
           </a>
-          {canRevise && <ReviseButton projectId={project.id} nextRevision={revisionLabel(latest.revisionNo + 1)} needsApproval={user.role === "CUSTOMER"} />}
-          {canApprove && <RevisionDecision projectId={project.id} revisionId={rev.id} revision={revisionLabel(rev.revisionNo)} />}
+          {canRevise && <ReviseButton projectId={project.id} nextRevision={revisionLabel(latest.revisionNo + 1)} />}
+          {canApprove && <RevisionDecision projectId={project.id} revisionId={rev.id} revision={revisionLabel(rev.revisionNo)} first={!current} />}
           {draftOpen && canEdit && (
             <Link href={`/fillForm/${project.id}`} className={buttonClass("primary")}>
               <Pencil {...iconProps} /> {latest.revisionNo === 0 ? "Continue editing" : `Edit ${revisionLabel(latest.revisionNo)}`}

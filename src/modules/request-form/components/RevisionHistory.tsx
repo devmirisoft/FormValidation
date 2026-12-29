@@ -63,11 +63,13 @@ export function RevisionHistory({ project }: { project: ProjectDetail }) {
           header: "Decision",
           cell: (r) =>
             r.approvedAt && r.approvedBy ? (
-              <span className="tabular-nums">Approved by {r.approvedBy.name} · {formatDate(r.approvedAt)}</span>
+              <span className="tabular-nums">Approved by {[r.qcApprovedBy?.name, r.approvedBy.name].filter(Boolean).join(" and ")} · {formatDate(r.approvedAt)}</span>
             ) : r.rejectedAt && r.rejectedBy ? (
               <span className="block max-w-xs truncate tabular-nums" title={r.rejectionNote ?? undefined}>
                 Rejected by {r.rejectedBy.name} · {formatDate(r.rejectedAt)}: {r.rejectionNote}
               </span>
+            ) : r.qcApprovedAt && r.qcApprovedBy ? (
+              <span className="tabular-nums">Approved by {r.qcApprovedBy.name}, QC Head · {formatDate(r.qcApprovedAt)}</span>
             ) : (
               "—"
             ),

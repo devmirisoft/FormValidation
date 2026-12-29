@@ -25,6 +25,7 @@ const SENTENCES: Record<string, (m: Record<string, unknown>) => string> = {
   PORTAL_ACCESS_REVOKED: (m) => `revoked portal access for ${s(m.contactName)}`,
   DOCUMENT_UPLOADED: (m) => `uploaded ${s(m.title)}`,
   CHANGE_REQUESTED: (m) => (m.entity === "CustomerContact" ? "requested a change to a contact" : "requested a change"),
+  CHANGE_QC_APPROVED: () => "approved a change request as QC Head",
   CHANGE_APPROVED: () => "approved a change request",
   CHANGE_REJECTED: () => "rejected a change request",
 };

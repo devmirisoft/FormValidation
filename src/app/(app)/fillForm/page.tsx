@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
@@ -8,7 +8,7 @@ import { listCustomerOptions, listMembraneOptions } from "@/src/modules/request-
 import { draftSchema } from "@/src/modules/request-form/schema";
 
 export default function Page() {
-  return <Suspense fallback={<PageLoading label="Loading form…" />}><NewRequest /></Suspense>;
+  return <PageTransition fallback={<PageLoading label="Loading form…" />}><NewRequest /></PageTransition>;
 }
 
 async function NewRequest() {
@@ -25,7 +25,6 @@ async function NewRequest() {
       customerId={user.role === "CUSTOMER" ? (customers[0]?.id ?? "") : ""}
       canChangeCustomer={user.role !== "CUSTOMER"}
       membraneOptions={membraneOptions}
-      submitLabel="Submit form"
     />
   );
 }

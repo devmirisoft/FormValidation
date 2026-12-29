@@ -34,7 +34,6 @@ export function RequestForm({
   customerId: initialCustomerId,
   canChangeCustomer,
   membraneOptions,
-  submitLabel,
 }: {
   project?: { id: string; number: string; createdAt: string; revisionId: string; revisionNo: number; savedAt: string };
   initial: RequestDraft;
@@ -43,7 +42,6 @@ export function RequestForm({
   customerId: string;
   canChangeCustomer: boolean;
   membraneOptions: string[];
-  submitLabel: string;
 }) {
   const router = useRouter();
   // Stream the document immediately, then enable controls when React can retain their edits.
@@ -353,7 +351,7 @@ export function RequestForm({
               Download PDF
             </Button>
             <Button type="submit" variant="primary" icon={<Send {...iconProps} />} pending={submitting} disabled={!ready || saving || !!uploading}>
-              {submitLabel}
+              Submit for approval
             </Button>
           </div>
         </div>

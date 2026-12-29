@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { ClipboardList, Download, Flag, History, Pencil, Plus, Printer, SearchX } from "lucide-react";
+import { ClipboardList, Download, Eye, Flag, History, Pencil, Plus, Printer, SearchX } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
 import { EmptyState } from "@/src/components/ui/EmptyState";
+import { RowMenu } from "@/src/components/ui/RowMenu";
 import { FilterActions, FilterCell, FiltersProvider, GlobalSearch, type FilterDef } from "@/src/components/ui/TableFilters";
-import { iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
+import { iconProps, menuItem, menuItemDanger, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
@@ -28,9 +29,9 @@ import { PAGE_SIZE, listProjects, parseFilters, type ProjectFilters, type SortKe
 
 export default function Page(props: PageProps<"/projects">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading validation requests…" />}>
+    <PageTransition fallback={<PageLoading label="Loading validation requests…" />}>
       <ProjectsPage searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 
@@ -124,7 +125,7 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
             { ...filterOnly("stage"), header: "Stage", cell: (r) => <Badge dot={false}><Flag {...iconProps} />{STAGE_LABELS[r.stage]}</Badge> },
             { key: "created", sort: sort("created"), header: "Created", cell: (r) => dateCell(r.createdAt) },
             { key: "updated", sort: sort("updated"), header: "Last updated", cell: (r) => dateCell(r.updatedAt) },
-            { key: "actions", header: "Actions", cell: (row) => <RequestRowActions row={row} canEdit={can(user, "requestForm", "edit")} customer={user.role === "CUSTOMER"} /> },
+            { key: "actions", header: "Actions", cell: (row) => <RequestRowActions row={row} canEdit={can(user, "requestForm", "edit")} /> },
           ]}
         />
       </FiltersProvider>
@@ -134,7 +135,7 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
 
 type RequestRow = Awaited<ReturnType<typeof listProjects>>["rows"][number];
 
-function RequestRowActions({ row, canEdit, customer }: { row: RequestRow; canEdit: boolean; customer: boolean }) {
+function RequestRowActions({ row, canEdit }: { row: RequestRow; canEdit: boolean }) {
   const form = row.requestForm;
   const latest = form?.revisions[0];
   if (!form || !latest) return null;
@@ -142,20 +143,17 @@ function RequestRowActions({ row, canEdit, customer }: { row: RequestRow; canEdi
   const base = `/projects/${row.id}/request`;
   const revision = form.currentRevision?.revisionNo ?? latest.revisionNo;
   return (
-    <details className="relative z-10 my-1">
-      <summary className={buttonClass("ghost", "cursor-pointer")} aria-label={`Actions for ${row.number}`}>Actions</summary>
-      <div className="my-2 flex flex-col items-start gap-1">
-        <Link href={base} className={buttonClass("ghost")}>View request</Link>
-        {editable && !latest.submittedAt && <Link href={`/fillForm/${row.id}`} className={buttonClass("ghost")}><Pencil {...iconProps} /> Continue draft</Link>}
-        {editable && latest.submittedAt && form.currentRevision && ["SIGNED", "AWAITING_SIGNATURES"].includes(form.status) && (
-          <ReviseButton projectId={row.id} nextRevision={revisionLabel(latest.revisionNo + 1)} needsApproval={customer} variant="ghost" />
-        )}
-        <Link href={`${base}/revisions`} className={buttonClass("ghost")}><History {...iconProps} /> View revision history</Link>
-        <Link href={`${base}/print?rev=${revision}`} className={buttonClass("ghost")}><Printer {...iconProps} /> Print</Link>
-        <a href={`/api/projects/${row.id}/request/pdf?rev=${revision}`} className={buttonClass("ghost")}><Download {...iconProps} /> Download PDF</a>
-        {editable && <CancelRequestButton projectId={row.id} number={row.number} />}
-      </div>
-    </details>
+    <RowMenu label={`Actions for ${row.number}`}>
+      <Link href={base} className={menuItem}><Eye {...iconProps} /> View request</Link>
+      {editable && !latest.submittedAt && <Link href={`/fillForm/${row.id}`} className={menuItem}><Pencil {...iconProps} /> Continue draft</Link>}
+      {editable && latest.submittedAt && form.currentRevision && ["SIGNED", "AWAITING_SIGNATURES"].includes(form.status) && (
+        <ReviseButton projectId={row.id} nextRevision={revisionLabel(latest.revisionNo + 1)} triggerClass={menuItem} />
+      )}
+      <Link href={`${base}/revisions`} className={menuItem}><History {...iconProps} /> View revision history</Link>
+      <Link href={`${base}/print?rev=${revision}`} className={menuItem}><Printer {...iconProps} /> Print</Link>
+      <a href={`/api/projects/${row.id}/request/pdf?rev=${revision}`} className={menuItem}><Download {...iconProps} /> Download PDF</a>
+      {editable && <CancelRequestButton projectId={row.id} number={row.number} triggerClass={menuItemDanger} />}
+    </RowMenu>
   );
 }
 

@@ -1,15 +1,15 @@
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { can } from "@/src/lib/permissions";
-import { Loading } from "@/src/modules/customers/components/Loading";
+import { PageLoading } from "@/src/modules/customers/components/Loading";
 import { RequestForm } from "@/src/modules/request-form/components/RequestForm";
 import { revisionLabel } from "@/src/modules/request-form/options";
 import { listCustomerOptions, listMembraneOptions, loadProject } from "@/src/modules/request-form/queries";
 import { readDraft } from "@/src/modules/request-form/schema";
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={<Loading label="Loading form…" />}><EditRequest params={params} /></Suspense>;
+  return <PageTransition fallback={<PageLoading label="Loading form…" />}><EditRequest params={params} /></PageTransition>;
 }
 
 async function EditRequest({ params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +27,6 @@ async function EditRequest({ params }: { params: Promise<{ id: string }> }) {
     listCustomerOptions(user, canChangeCustomer ? { include: project.customer.id } : { only: project.customer.id }),
     listMembraneOptions(),
   ]);
-  const needsApproval = rev.revisionNo > 0 && (rev.createdBy.role === "CUSTOMER" || user.role === "CUSTOMER");
 
   return (
     <RequestForm
@@ -38,13 +37,14 @@ async function EditRequest({ params }: { params: Promise<{ id: string }> }) {
       customerId={project.customer.id}
       canChangeCustomer={canChangeCustomer}
       membraneOptions={membraneOptions}
-      submitLabel={needsApproval ? "Submit for approval" : "Submit form"}
-      revisionNotice={project.current && rev.revisionNo > 0 ? (
+      revisionNotice={rev.revisionNo === 0 ? null : project.current ? (
         <InlineMessage tone="warning">
-          Reason for revision {revisionLabel(rev.revisionNo)} — {rev.reason}. {revisionLabel(project.current.revisionNo)} stays in effect until you
-          submit this revision{needsApproval ? " and Omsons approves it" : ""}.
+          Reason for revision {revisionLabel(rev.revisionNo)} — {rev.reason}. {revisionLabel(project.current.revisionNo)} stays in effect until
+          Omsons approves this revision.
         </InlineMessage>
-      ) : null}
+      ) : (
+        <InlineMessage tone="warning">{rev.reason}</InlineMessage>
+      )}
     />
   );
 }

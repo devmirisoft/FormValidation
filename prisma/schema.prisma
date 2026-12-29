@@ -239,22 +239,26 @@ model CustomerDocument {
 
 /// A requested edit that is applied only once approved. changes = { field: { from, to } }.
 model PendingChange {
-  id            String       @id @default(cuid())
+  id             String       @id @default(cuid())
   /// "Customer" | "CustomerContact" | "RequestRevision"
-  entity        String
-  entityId      String
+  entity         String
+  entityId       String
   /// The customer the change belongs to (denormalised so approvers' scope is one filter).
-  customerId    String
-  customer      Customer     @relation(fields: [customerId], references: [id])
-  requestedById String
-  requestedBy   User         @relation("ChangeRequestedBy", fields: [requestedById], references: [id])
-  changes       Json
-  status        ChangeStatus @default(PENDING)
-  reviewedById  String?
-  reviewedBy    User?        @relation("ChangeReviewedBy", fields: [reviewedById], references: [id])
-  reviewNote    String?
-  createdAt     DateTime     @default(now())
-  reviewedAt    DateTime?
+  customerId     String
+  customer       Customer     @relation(fields: [customerId], references: [id])
+  requestedById  String
+  requestedBy    User         @relation("ChangeRequestedBy", fields: [requestedById], references: [id])
+  changes        Json
+  status         ChangeStatus @default(PENDING)
+  /// Step one, the QC Head. reviewed* is the final decision: an admin's approval, or either one's rejection.
+  qcApprovedById String?
+  qcApprovedBy   User?        @relation("ChangeQcApprovedBy", fields: [qcApprovedById], references: [id])
+  qcApprovedAt   DateTime?
+  reviewedById   String?
+  reviewedBy     User?        @relation("ChangeReviewedBy", fields: [reviewedById], references: [id])
+  reviewNote     String?
+  createdAt      DateTime     @default(now())
+  reviewedAt     DateTime?
 
   @@index([status, customerId])
 }
@@ -335,11 +339,13 @@ model User {
   uploadedDocuments          CustomerDocument[]
   requestedChanges           PendingChange[]             @relation("ChangeRequestedBy")
   reviewedChanges            PendingChange[]             @relation("ChangeReviewedBy")
+  qcApprovedChanges          PendingChange[]             @relation("ChangeQcApprovedBy")
   notifications              Notification[]
   createdProjects            Project[]                   @relation("ProjectCreatedBy")
   createdRevisions           RequestRevision[]           @relation("RevisionCreatedBy")
   approvedRevisions          RequestRevision[]           @relation("RevisionApprovedBy")
   rejectedRevisions          RequestRevision[]           @relation("RevisionRejectedBy")
+  qcApprovedRevisions        RequestRevision[]           @relation("RevisionQcApprovedBy")
   customOptions              CustomOption[]
   createdQuotations          Quotation[]                 @relation("QuotationCreatedBy")
   decidedQuotations          Quotation[]                 @relation("QuotationDecidedBy")
@@ -470,30 +476,33 @@ model RequestForm {
 /// One version of the form. Editable while submittedAt is null, immutable after.
 /// data is the full form snapshot, validated by modules/request-form/schema.ts.
 model RequestRevision {
-  id            String       @id @default(cuid())
-  requestFormId String
-  requestForm   RequestForm  @relation("Revisions", fields: [requestFormId], references: [id])
-  currentOf     RequestForm? @relation("CurrentRevision")
+  id             String       @id @default(cuid())
+  requestFormId  String
+  requestForm    RequestForm  @relation("Revisions", fields: [requestFormId], references: [id])
+  currentOf      RequestForm? @relation("CurrentRevision")
   /// 0 for the original, then 1, 2, …
-  revisionNo    Int
-  schemaVersion Int
-  data          Json
+  revisionNo     Int
+  schemaVersion  Int
+  data           Json
   /// Why it was revised. Required from revision 1 on.
-  reason        String?
-  createdById   String
-  createdBy     User         @relation("RevisionCreatedBy", fields: [createdById], references: [id])
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  submittedAt   DateTime?
-  /// Customer revisions only: the staff member (or admin) who approved or rejected it.
-  approvedById  String?
-  approvedBy    User?        @relation("RevisionApprovedBy", fields: [approvedById], references: [id])
-  approvedAt    DateTime?
-  rejectedById  String?
-  rejectedBy    User?        @relation("RevisionRejectedBy", fields: [rejectedById], references: [id])
-  rejectedAt    DateTime?
-  rejectionNote String?
-  signatories   Signatory[]
+  reason         String?
+  createdById    String
+  createdBy      User         @relation("RevisionCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  submittedAt    DateTime?
+  /// Two-step approval of every submission: the QC Head (qcApproved*), then an admin (approved*). Either can reject.
+  qcApprovedById String?
+  qcApprovedBy   User?        @relation("RevisionQcApprovedBy", fields: [qcApprovedById], references: [id])
+  qcApprovedAt   DateTime?
+  approvedById   String?
+  approvedBy     User?        @relation("RevisionApprovedBy", fields: [approvedById], references: [id])
+  approvedAt     DateTime?
+  rejectedById   String?
+  rejectedBy     User?        @relation("RevisionRejectedBy", fields: [rejectedById], references: [id])
+  rejectedAt     DateTime?
+  rejectionNote  String?
+  signatories    Signatory[]
 
   @@unique([requestFormId, revisionNo])
 }

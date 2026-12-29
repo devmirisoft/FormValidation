@@ -16,6 +16,7 @@ export function ReasonButton({
   label,
   icon,
   variant = "secondary",
+  triggerClass,
   title,
   description,
   fieldLabel,
@@ -27,6 +28,8 @@ export function ReasonButton({
   label: string;
   icon: ReactNode;
   variant?: ButtonVariant;
+  /** Replaces the button styling, e.g. `menuItem` inside a RowMenu. */
+  triggerClass?: string;
   title: string;
   description: string;
   fieldLabel: string;
@@ -44,7 +47,11 @@ export function ReasonButton({
   const go = () => a.run(async () => (await run(text)) ?? { ok: true, message: "Done." }, () => setOpen(false));
   return (
     <>
-      <Button variant={variant} icon={icon} onClick={() => setOpen(true)}>{label}</Button>
+      {triggerClass ? (
+        <button type="button" className={triggerClass} onClick={() => setOpen(true)}>{icon} {label}</button>
+      ) : (
+        <Button variant={variant} icon={icon} onClick={() => setOpen(true)}>{label}</Button>
+      )}
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
@@ -76,18 +83,14 @@ export function ReasonButton({
   );
 }
 
-export function ReviseButton({ projectId, nextRevision, needsApproval, variant }: { projectId: string; nextRevision: string; needsApproval: boolean; variant?: ButtonVariant }) {
+export function ReviseButton({ projectId, nextRevision, triggerClass }: { projectId: string; nextRevision: string; triggerClass?: string }) {
   return (
     <ReasonButton
       label="Revise"
-      variant={variant}
+      triggerClass={triggerClass}
       icon={<FilePen {...iconProps} />}
       title={`Start revision ${nextRevision}?`}
-      description={
-        needsApproval
-          ? "You'll get a copy of the current form to edit. Omsons approves the revision before it goes for signature; the current revision stays in effect until then."
-          : "You'll get a copy of the current form to edit. Submitting it sends it for signature again; the current revision stays in effect until then."
-      }
+      description="You'll get a copy of the current form to edit. Omsons approves the revision before it goes for signature; the current revision stays in effect until then."
       fieldLabel="Reason for the revision"
       fieldKey="reason"
       confirmLabel="Start revision"
@@ -96,12 +99,13 @@ export function ReviseButton({ projectId, nextRevision, needsApproval, variant }
   );
 }
 
-export function CancelRequestButton({ projectId, number }: { projectId: string; number: string }) {
+export function CancelRequestButton({ projectId, number, triggerClass }: { projectId: string; number: string; triggerClass?: string }) {
   return (
     <ReasonButton
       label="Cancel request"
       icon={<Ban {...iconProps} />}
       variant="destructive"
+      triggerClass={triggerClass}
       title={`Cancel ${number}?`}
       description="The request and its project stop here. Nothing is deleted: every revision stays viewable. Signing links stop working."
       fieldLabel="Reason"
@@ -113,7 +117,13 @@ export function CancelRequestButton({ projectId, number }: { projectId: string; 
   );
 }
 
-export function RevisionDecision({ projectId, revisionId, revision }: { projectId: string; revisionId: string; revision: string }) {
+export function RevisionDecision({ projectId, revisionId, revision, first }: {
+  projectId: string;
+  revisionId: string;
+  revision: string;
+  /** No revision is in effect yet, so rejecting reopens the form as a draft. */
+  first: boolean;
+}) {
   const a = useAction();
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -122,7 +132,7 @@ export function RevisionDecision({ projectId, revisionId, revision }: { projectI
         icon={<X {...iconProps} />}
         variant="destructive"
         title={`Reject revision ${revision}?`}
-        description="The current revision stays in effect. The requester sees your note."
+        description={first ? "The form reopens as a draft to correct and submit again. The requester sees your note." : "The current revision stays in effect. The requester sees your note."}
         fieldLabel="Note to the requester"
         fieldKey="note"
         confirmLabel="Reject revision"

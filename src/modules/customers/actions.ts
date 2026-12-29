@@ -9,7 +9,8 @@ import { requestContext } from "@/src/lib/audit";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
 import { sendInviteEmail } from "@/src/lib/mailer";
-import { can } from "@/src/lib/permissions";
+import { notify, userIdsInRole } from "@/src/lib/notify";
+import { approvalStep, can } from "@/src/lib/permissions";
 import { customerScopeWhere, getVisibleStaffIds } from "@/src/lib/scope";
 import { newStorageKey, sniffMime, storage } from "@/src/lib/storage";
 import { createToken } from "@/src/lib/tokens";
@@ -600,45 +601,69 @@ export async function requestChange(raw: unknown): Promise<ActionResult> {
   }
   if (!hasChanges(changes)) return fail("You haven't changed anything yet.");
 
-  await db.$transaction(async (tx) => {
+  await inTx(async (tx) => {
     const change = await tx.pendingChange.create({
       data: { entity, entityId, customerId: user.customerId!, requestedById: user.id, changes },
+      include: { customer: { select: { name: true } } },
     });
+    await notify(tx, await userIdsInRole(tx, "QC_HEAD"), changeNotice(change.customer.name));
     await audit(tx, ctx, "CHANGE_REQUESTED", user.customerId!, { changeId: change.id, entity, entityId, changes });
   });
   refresh(user.customerId);
+  revalidatePath("/approvals");
   return { ok: true, message: "Change request sent. Omsons will review it, and you'll be notified." };
 }
 
-/** The pending change, if `user` may review it (role AND the customer's scope). */
+const changeNotice = (customer: string) => ({ title: `A change to ${customer} needs your approval`, href: "/approvals" });
+
+/** The pending change, if it's `user`'s turn to review it (role, step AND the customer's scope). */
 async function reviewableChange(user: SessionUser, id: string) {
   if (!can(user, "customerMaster", "approve")) return null;
-  return db.pendingChange.findFirst({
+  const change = await db.pendingChange.findFirst({
     where: { id, status: "PENDING", entity: { in: [...changeRequestSchema.shape.entity.options] }, customer: await customerScopeWhere(user) },
+    include: { customer: { select: { name: true } } },
   });
+  return change && approvalStep(change) === user.role ? change : null;
 }
 
-/** Marks the change reviewed; throws if someone else reviewed it first. */
-async function claim(tx: Tx, id: string, reviewerId: string, status: "APPROVED" | "REJECTED", reviewNote: string | null) {
+/** Records one step's decision; throws if that step was decided since `change` was read. */
+async function claim(tx: Tx, change: { id: string; qcApprovedAt: Date | null }, decision: Prisma.PendingChangeUncheckedUpdateManyInput) {
   const { count } = await tx.pendingChange.updateMany({
-    where: { id, status: "PENDING" },
-    data: { status, reviewedById: reviewerId, reviewedAt: new Date(), reviewNote },
+    where: { id: change.id, status: "PENDING", qcApprovedAt: change.qcApprovedAt },
+    data: decision,
   });
   if (count !== 1) throw new ActionError("This request was already reviewed.");
 }
 
+const NOT_REVIEWABLE = "This change was already reviewed or isn't waiting for you. Reload the page.";
 const STALE = "The record changed after this request was made. Reject it and ask the customer to send a new one.";
 
+/** QC Head: passes the change to the admins. Admin: applies it to the record. */
 export async function approveChange(id: string): Promise<ActionResult> {
   const { user, ctx } = await session();
   const change = await reviewableChange(user, id);
-  if (!change) return fail("This request doesn't exist, was already reviewed, or isn't in your team.");
+  if (!change) return fail(NOT_REVIEWABLE);
+  if (approvalStep(change) === "QC_HEAD") {
+    const passed = await attempt(async () => {
+      await inTx(async (tx) => {
+        await claim(tx, change, { qcApprovedById: user.id, qcApprovedAt: new Date() });
+        await notify(tx, await userIdsInRole(tx, "ADMIN"), changeNotice(change.customer.name));
+        await audit(tx, ctx, "CHANGE_QC_APPROVED", change.customerId, { changeId: change.id, entity: change.entity, entityId: change.entityId });
+      });
+      return { ok: true, message: "Change approved. An admin reviews it next." };
+    });
+    if (passed.ok) {
+      refresh(change.customerId);
+      revalidatePath("/approvals");
+    }
+    return passed;
+  }
   const changes = change.changes as FieldDiff;
   const to = Object.fromEntries(Object.entries(changes).map(([f, v]) => [f, v.to ?? ""]));
 
   const result = await attempt(async () => {
     await db.$transaction(async (tx) => {
-      await claim(tx, change.id, user.id, "APPROVED", null);
+      await claim(tx, change, { status: "APPROVED", reviewedById: user.id, reviewedAt: new Date() });
       if (change.entity === "Customer") {
         const current = await tx.customer.findUnique({ where: { id: change.entityId } });
         if (!current) throw new ActionError(NOT_FOUND);
@@ -681,11 +706,11 @@ export async function rejectChange(raw: { id: string; note: string }): Promise<A
   if (note.length < 3) return { ok: false, fieldErrors: { note: "Tell the customer why (at least 3 characters)." } };
   if (note.length > 1000) return { ok: false, fieldErrors: { note: "Use at most 1,000 characters." } };
   const change = await reviewableChange(user, String(raw?.id ?? ""));
-  if (!change) return fail("This request doesn't exist, was already reviewed, or isn't in your team.");
+  if (!change) return fail(NOT_REVIEWABLE);
 
   const result = await attempt(async () => {
     await db.$transaction(async (tx) => {
-      await claim(tx, change.id, user.id, "REJECTED", note);
+      await claim(tx, change, { status: "REJECTED", reviewedById: user.id, reviewedAt: new Date(), reviewNote: note });
       await audit(tx, ctx, "CHANGE_REJECTED", change.customerId, { changeId: change.id, entity: change.entity, entityId: change.entityId, note });
       await tx.notification.create({
         data: { userId: change.requestedById, title: "Your change request was rejected", body: note, href: `/customers/${change.customerId}` },

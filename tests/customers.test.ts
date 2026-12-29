@@ -97,7 +97,8 @@ test("permission matrix matches the sheet and has no delete", () => {
   assert.equal(can({ role: "CUSTOMER" }, "customerMaster", "view"), true);
   assert.equal(can({ role: "CUSTOMER" }, "customerMaster", "edit"), false);
   assert.equal(can({ role: "QC_HEAD" }, "customerMaster", "create"), false);
-  assert.equal(can({ role: "QC_HEAD" }, "customerMaster", "approve"), false);
+  assert.equal(can({ role: "QC_HEAD" }, "customerMaster", "approve"), true);
+  assert.equal(can({ role: "STAFF" }, "customerMaster", "approve"), false);
   assert.equal(can({ role: "STAFF" }, "agreement", "edit"), false);
   assert.equal(can({ role: "QC_HEAD" }, "agreement", "view"), false);
   assert.equal(can({ role: "ADMIN" }, "protocol", "edit"), false);
