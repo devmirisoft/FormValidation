@@ -25,7 +25,9 @@ import { inTx } from "@/src/modules/request-form/signing";
 import { renderAgreementHtml, sanitizeAgreementHtml, unknownFields, type MergeValues } from "./html";
 import {
   defaultSignatories,
+  draftFromUniversal,
   getAgreementCustomer,
+  getCurrentAgreement,
   getMergeValues,
   isAgreementAdmin,
   nextAgreementNumber,
@@ -65,7 +67,7 @@ function fromZod(error: z.ZodError): ActionResult {
   return { ok: false, error: error.issues[0]?.message ?? "Check the form and try again.", fieldErrors };
 }
 
-/** Void and reject have one field; show the message under it. */
+/** Reject has one field; show the message under it. */
 function reasonError(error: z.ZodError): ActionResult {
   const message = error.issues[0]?.message ?? "Enter a reason.";
   return { ok: false, error: message, fieldErrors: { reason: message } };
@@ -99,7 +101,7 @@ const refresh = (customerId: string) => {
   revalidatePath("/dashboard");
 };
 
-/** Row lock until the transaction ends, so send, sign, void and approve never interleave. Returns the status. */
+/** Row lock until the transaction ends, so send, sign, replace and approve never interleave. Returns the status. */
 async function lockAgreement(tx: Tx, id: string): Promise<AgreementStatus | null> {
   const [row] = await tx.$queryRaw<{ status: AgreementStatus }[]>`SELECT status FROM "Agreement" WHERE id = ${id} FOR UPDATE`;
   return row?.status ?? null;
@@ -122,27 +124,44 @@ const adminIds = async () => (await db.user.findMany({ where: { role: "ADMIN", s
 
 // ─── Create and edit (ADMIN) ─────────────────────────────────────────────────
 
+/** Starts the customer's one agreement. Later changes are new versions of it, never a second agreement. */
 export async function createAgreement(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await session();
   if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
   const parsed = createSchema.safeParse(raw);
   if (!parsed.success) return fromZod(parsed.error);
-  const { customerId, title } = parsed.data;
+  const d = parsed.data;
+  const { customerId } = d;
   const customer = await getAgreementCustomer(user, customerId);
   if (!customer) return fail(NOT_FOUND);
   if (customer.status !== "ACTIVE") return fail("Reactivate this customer before creating an agreement.");
-  const signatories = await defaultSignatories(customerId, user.id);
-  const id = await inTx(async (tx) => {
-    const number = await nextAgreementNumber(tx);
-    const a = await tx.agreement.create({
-      data: { number, customerId, title, bodyHtml: sanitizeAgreementHtml(starterBody(title)).html, draftSignatories: signatories, createdById: user.id },
-      select: { id: true },
+  const signatories = d.type === "PERSONALISED" ? await defaultSignatories(customerId, user.id) : [];
+  let id = null as string | null; // set inside the transaction callback
+  const result = await attempt(async () => {
+    id = await inTx(async (tx) => {
+      // Row lock on the customer: two admins starting at once can't both pass the check below.
+      await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${customerId} FOR UPDATE`;
+      const existing = await getCurrentAgreement(tx, customerId);
+      if (existing) throw new ActionError(`This customer already has an agreement (${existing.number}). Reload the page to open it.`);
+      if (d.type === "UNIVERSAL") {
+        const draftId = await draftFromUniversal(tx, ctx, customerId);
+        if (!draftId) throw new ActionError("No universal agreement is published yet. Publish it first, or start a personalised agreement.");
+        return draftId;
+      }
+      const { title } = d;
+      const number = await nextAgreementNumber(tx);
+      const a = await tx.agreement.create({
+        data: { number, customerId, title, bodyHtml: sanitizeAgreementHtml(starterBody(title)).html, draftSignatories: signatories, createdById: user.id },
+        select: { id: true },
+      });
+      await audit(tx, ctx, "AGREEMENT_CREATED", a.id, { number, version: 1, title, customerId });
+      return a.id;
     });
-    await audit(tx, ctx, "AGREEMENT_CREATED", a.id, { number, version: 1, title, customerId });
-    return a.id;
+    refresh(customerId);
+    return { ok: true };
   });
-  refresh(customerId);
-  redirect(`${href(customerId, id)}/edit`);
+  if (id) redirect(`${href(customerId, id)}/edit`);
+  return result;
 }
 
 /** Saves a draft inside the caller's transaction. Audits before/after only when something changed. */
@@ -249,7 +268,7 @@ async function integrityAlert(a: Found, ctx: Ctx) {
   await log({ ...ctx, action: "AGREEMENT_INTEGRITY_FAILED", entity: "Agreement", entityId: a.id, meta: { contentHash: a.contentHash } });
   await notify(db, await adminIds(), {
     title: `Signing blocked: ${label(a)} was changed after it was sent`,
-    body: "Its text no longer matches what was sent. Void it and send a new version.",
+    body: "Its text no longer matches what was sent. Create a new version and send that.",
     href: href(a.customerId, a.id),
   });
   return fail("This agreement can't be signed because its text changed after it was sent. Omsons has been alerted.");
@@ -349,7 +368,7 @@ async function findChangeRequest(user: SessionUser, id: string) {
   return cr && a ? { cr, a } : null;
 }
 
-/** Rejects the other pending requests on an agreement that was just superseded or voided. */
+/** Rejects the other pending requests on an agreement that was just replaced. */
 async function closeOpenRequests(tx: Tx, ctx: Ctx, a: Found, note: string) {
   const open = await tx.agreementChangeRequest.findMany({ where: { agreementId: a.id, status: "PENDING" }, select: { id: true, requestedById: true } });
   if (!open.length) return;
@@ -385,7 +404,7 @@ export async function approveChangeRequest(id: string): Promise<ActionResult> {
   let nextId = null as string | null; // set inside the transaction callback
   const result = await attempt(async () => {
     const next = await inTx(async (tx) => {
-      if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") throw new ActionError("This agreement is already signed or void, so the request can only be rejected.");
+      if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") throw new ActionError("This agreement is already signed or replaced, so the request can only be rejected.");
       const claimed = await tx.agreementChangeRequest.updateMany({ where: { id: cr.id, status: "PENDING" }, data: { status: "APPROVED" } });
       if (!claimed.count) throw new ActionError("This request was already reviewed.");
       const next = await createVersion(tx, ctx, a);
@@ -433,32 +452,45 @@ export async function rejectChangeRequest(raw: unknown): Promise<ActionResult> {
   });
 }
 
-// ─── Void and new version (ADMIN) ────────────────────────────────────────────
+// ─── New version (ADMIN) ─────────────────────────────────────────────────────
 
-export async function voidAgreement(raw: unknown): Promise<ActionResult> {
+/**
+ * A new DRAFT of a signed or sent agreement. A signed version stays in force as signed; one still waiting for
+ * signatures is replaced and can't be signed any more. Agreements are mandatory, so nothing is ever just cancelled:
+ * status VOID only marks a version that was replaced.
+ */
+export async function createNewVersion(agreementId: string): Promise<ActionResult> {
   const { user, ctx } = await session();
   if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
-  const parsed = reasonSchema.safeParse(raw);
-  if (!parsed.success) return reasonError(parsed.error);
-  const a = await findAgreement(user, parsed.data.id);
+  const a = await findAgreement(user, agreementId);
   if (!a) return fail(NOT_FOUND);
-  const reason = parsed.data.reason;
-  return attempt(async () => {
-    await inTx(async (tx) => {
+  if (a.nextVersion) return fail(`Version ${a.nextVersion.version} already replaces this one. Open it instead.`);
+  let nextId = null as string | null; // set inside the transaction callback
+  const result = await attempt(async () => {
+    const next = await inTx(async (tx) => {
       const status = await lockAgreement(tx, a.id);
-      if (status === "SIGNED") throw new ActionError("A signed agreement can't be voided. Create a new version instead.");
-      if (status === "VOID") throw new ActionError("This agreement is already void.");
-      await tx.agreement.update({ where: { id: a.id }, data: { status: "VOID", voidReason: reason, voidedById: user.id, voidedAt: new Date() } });
-      await audit(tx, ctx, "AGREEMENT_VOIDED", a.id, { reason });
-      await closeOpenRequests(tx, ctx, a, "The agreement was voided.");
-      if (a.sentAt) {
+      if (status === "DRAFT") throw new ActionError("This agreement is still a draft. Edit it instead.");
+      const next = await createVersion(tx, ctx, a);
+      if (status === "AWAITING_SIGNATURES") {
+        const reason = `Replaced by version ${next.version}`;
+        await tx.agreement.update({ where: { id: a.id }, data: { status: "VOID", voidReason: reason, voidedById: user.id, voidedAt: new Date() } });
+        await audit(tx, ctx, "AGREEMENT_VOIDED", a.id, { reason });
+        await closeOpenRequests(tx, ctx, a, `Omsons is preparing version ${next.version}.`);
         const signers = await tx.agreementSignatory.findMany({ where: { agreementId: a.id }, select: { userId: true } });
-        await notify(tx, [a.customer.assignedStaffId, ...signers.map((s) => s.userId)], { title: `Agreement voided: ${label(a)}`, body: reason, href: href(a.customerId, a.id) });
+        await notify(tx, [a.customer.assignedStaffId, ...signers.map((s) => s.userId)], {
+          title: `Agreement being replaced: ${label(a)}`,
+          body: `Omsons is preparing version ${next.version}. You'll be asked to sign it once it's sent.`,
+          href: href(a.customerId, a.id),
+        });
       }
+      return next;
     });
     refresh(a.customerId);
-    return { ok: true, message: "Agreement voided." };
+    nextId = next.id;
+    return { ok: true, message: `Version ${next.version} created.` };
   });
+  if (nextId) redirect(`${href(a.customerId, nextId)}/edit`);
+  return result;
 }
 
 // ─── Universal agreement (ADMIN) ─────────────────────────────────────────────
@@ -586,7 +618,7 @@ export async function publishUniversal(raw: unknown): Promise<ActionResult> {
 }
 
 /**
- * After publishing: every agreement still waiting for signatures is voided and replaced by a new version of it
+ * After publishing: every agreement still waiting for signatures is replaced by a new version of it
  * carrying the new universal text (customer signers kept, Omsons signer = the publishing admin), sent at once when
  * every signer can sign, else left as a draft for an admin. Signed agreements and drafts are never touched.
  */
@@ -624,7 +656,7 @@ async function replaceOne(ctx: Ctx, admin: { id: string; name: string; status: s
   const reason = `Replaced by universal agreement version ${v.version}`;
 
   return inTx(async (tx) => {
-    if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") return "skipped" as const; // signed or voided meanwhile
+    if ((await lockAgreement(tx, a.id)) !== "AWAITING_SIGNATURES") return "skipped" as const; // signed or replaced meanwhile
     const next = await tx.agreement.create({
       data: {
         number: a.number, version, previousVersionId: a.id, customerId: a.customerId, title: v.title, bodyHtml: v.bodyHtml,
@@ -664,25 +696,4 @@ async function replaceOne(ctx: Ctx, admin: { id: string; name: string; status: s
     });
     return "drafted" as const;
   });
-}
-
-export async function createNewVersion(agreementId: string): Promise<ActionResult> {
-  const { user, ctx } = await session();
-  if (!isAgreementAdmin(user)) return fail(NOT_FOUND);
-  const a = await findAgreement(user, agreementId);
-  if (!a) return fail(NOT_FOUND);
-  if (a.nextVersion) return fail(`Version ${a.nextVersion.version} already replaces this one. Open it instead.`);
-  let nextId = null as string | null; // set inside the transaction callback
-  const result = await attempt(async () => {
-    const next = await inTx(async (tx) => {
-      const status = await lockAgreement(tx, a.id);
-      if (status !== "VOID" && status !== "SIGNED") throw new ActionError("Only a signed or void agreement gets a new version. Edit or void this one instead.");
-      return createVersion(tx, ctx, a);
-    });
-    refresh(a.customerId);
-    nextId = next.id;
-    return { ok: true, message: `Version ${next.version} created.` };
-  });
-  if (nextId) redirect(`${href(a.customerId, nextId)}/edit`);
-  return result;
 }

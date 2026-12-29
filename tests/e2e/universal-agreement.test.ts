@@ -93,7 +93,7 @@ test("publishing a new universal version retires the old one and never touches a
   // The signed agreement is byte-for-byte as it was.
   assert.equal(await snapshot(), before);
 
-  // The unsigned one was voided and re-sent on v2, signed for Omsons by the publishing admin.
+  // The unsigned one was replaced and re-sent on v2, signed for Omsons by the publishing admin.
   const old = await db.agreement.findUniqueOrThrow({ where: { id: unsigned.id }, include: { nextVersion: { include: { signatories: true } } } });
   assert.equal(old.status, "VOID");
   assert.equal(old.renderedHtml, unsignedHtml);
@@ -113,4 +113,87 @@ test("publishing a new universal version retires the old one and never touches a
   for (const path of ["/customers/agreement", "/customers/agreement/history", `/customers/agreement/${v1.id}`]) {
     assert.equal((await other.goto(origin + path))?.status(), 404, path);
   }
+});
+
+test("a customer has one agreement: universal or personalised, and a second is refused", { timeout: 240_000 }, async (t) => {
+  const db = await testDb();
+  t.after(() => db.$disconnect());
+  const admin = await db.user.findUniqueOrThrow({ where: { username: "e2e-admin" } });
+  const base = await db.customer.findFirstOrThrow({ where: { status: "ACTIVE" } });
+  const universal = await db.universalAgreementVersion.findFirstOrThrow({ where: { status: "PUBLISHED" } }); // from the test above
+  const newCustomer = (n: number) => db.customer.create({
+    data: {
+      customerCode: `E2E-ONE-${n}`, name: `One Agreement ${n}`, type: "INTERNATIONAL", addressLine1: "1 Test Street", city: "London", state: "London",
+      country: "United Kingdom", postalCode: "TEST 1", paymentTerms: "ADVANCE", assignedStaffId: base.assignedStaffId, createdById: admin.id,
+    },
+  });
+  const [a, b] = [await newCustomer(1), await newCustomer(2)];
+
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  await signIn(page, "e2e-admin", process.env.ADMIN_INITIAL_PASSWORD!);
+  const open = async (id: string) => {
+    await page.goto(`${baseUrl()}/customers/${id}`);
+    await page.getByRole("link", { name: "Agreement", exact: true }).click();
+  };
+
+  // A second tab left open on the form, to submit after the agreement exists.
+  const stale = await context.newPage();
+  await stale.goto(`${baseUrl()}/customers/${a.id}/agreements/new`);
+  await stale.getByRole("radio", { name: /Personalised/ }).check();
+  await stale.getByLabel("Title").fill("Second agreement");
+
+  await open(a.id);
+  await page.getByRole("button", { name: "Create draft" }).click(); // universal is preselected
+  await page.waitForURL("**/edit");
+  const first = await db.agreement.findFirstOrThrow({ where: { customerId: a.id } });
+  assert.equal(first.universalAgreementVersionId, universal.id);
+  assert.equal(first.bodyHtml, universal.bodyHtml);
+
+  await stale.getByRole("button", { name: "Create draft" }).click();
+  await stale.getByText("already has an agreement").waitFor();
+  assert.equal(await db.agreement.count({ where: { customerId: a.id } }), 1);
+
+  await open(a.id);
+  await page.waitForURL(`**/agreements/${first.id}/edit`);
+
+  await open(b.id);
+  await page.getByRole("radio", { name: /Personalised/ }).check();
+  await page.getByLabel("Title").fill("Special terms");
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await page.waitForURL("**/edit");
+  const personal = await db.agreement.findFirstOrThrow({ where: { customerId: b.id } });
+  assert.equal(personal.title, "Special terms");
+  assert.equal(personal.universalAgreementVersionId, null);
+});
+
+test("a sent agreement can't be voided, only replaced by a new version", { timeout: 120_000 }, async (t) => {
+  const db = await testDb();
+  t.after(() => db.$disconnect());
+  const admin = await db.user.findUniqueOrThrow({ where: { username: "e2e-admin" } });
+  const signer = await db.user.findUniqueOrThrow({ where: { username: "customer.dev" } });
+  const html = "<p>Mandatory terms.</p>";
+  const sent = await db.agreement.create({
+    data: {
+      number: "AGR-9201", title: "Mandatory agreement", bodyHtml: html, renderedHtml: html, contentHash: sha(html), status: "AWAITING_SIGNATURES",
+      sentAt: new Date(), customerId: signer.customerId!, createdById: admin.id,
+      signatories: { create: { userId: signer.id, name: signer.name, designation: "QA", party: "CUSTOMER", order: 1 } },
+    },
+  });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await signIn(page, "e2e-admin", process.env.ADMIN_INITIAL_PASSWORD!);
+  await page.goto(`${baseUrl()}/customers/${sent.customerId}/agreements/${sent.id}`);
+  await page.getByRole("button", { name: "New version" }).click();
+  assert.equal(await page.getByRole("button", { name: /void/i }).count(), 0);
+  await page.getByRole("button", { name: "Create new version" }).click();
+  await page.waitForURL("**/edit");
+  const old = await db.agreement.findUniqueOrThrow({ where: { id: sent.id }, include: { nextVersion: true } });
+  assert.equal(old.status, "VOID");
+  assert.equal(old.voidReason, "Replaced by version 2");
+  assert.equal(old.nextVersion?.status, "DRAFT");
+  assert.ok(await db.notification.findFirst({ where: { userId: signer.id, title: { startsWith: "Agreement being replaced: AGR-9201" } } }));
 });
