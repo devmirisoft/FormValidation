@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
@@ -17,9 +17,9 @@ import {
 
 export default function Page(props: PageProps<"/reports/[section]">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading report…" />}>
+    <PageTransition fallback={<PageLoading label="Loading report…" />}>
       <ReportPage params={props.params} searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

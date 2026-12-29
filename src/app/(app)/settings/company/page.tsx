@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
@@ -8,9 +8,9 @@ import { getCompanySettings } from "@/src/modules/accounts/queries";
 
 export default function Page() {
   return (
-    <Suspense fallback={<PageLoading label="Loading settings…" />}>
+    <PageTransition fallback={<PageLoading label="Loading settings…" />}>
       <CompanySettingsPage />
-    </Suspense>
+    </PageTransition>
   );
 }
 

@@ -1,7 +1,7 @@
 import Form from "next/form";
-import Link from "next/link";
 import { buttonClass } from "@/src/components/ui/Button";
-import { focusRing, input } from "@/src/components/ui/styles";
+import { SegmentedTabs } from "@/src/components/ui/SegmentedTabs";
+import { input } from "@/src/components/ui/styles";
 import { toYmd, type DateRange, type DateRangeKey } from "../types";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -46,23 +46,11 @@ export function resolveRange(sp: SearchParams, now: Date): DateRange {
 export function DateRangeFilter({ range, today }: { range: DateRange; today: Date }) {
   return (
     <div className="flex flex-col items-start gap-3 sm:items-end">
-      <nav aria-label="Date range" className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1">
-        {OPTIONS.map((o) => {
-          const current = o.key === range.key;
-          return (
-            <Link
-              key={o.key}
-              href={`/dashboard?range=${o.key}`}
-              aria-current={current ? "page" : undefined}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ease-out ${focusRing} ${
-                current ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              {o.label}
-            </Link>
-          );
-        })}
-      </nav>
+      <SegmentedTabs
+        label="Date range"
+        className=""
+        tabs={OPTIONS.map((o) => ({ label: o.label, href: `/dashboard?range=${o.key}`, current: o.key === range.key }))}
+      />
       {range.key === "custom" && (
         <Form action="/dashboard" className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="range" value="custom" />

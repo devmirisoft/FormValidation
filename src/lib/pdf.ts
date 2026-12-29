@@ -13,7 +13,7 @@ export async function renderPdf(request: Request, path: string, selector: string
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
     browser = await chromium.launch({ executablePath: process.env.PDF_CHROMIUM_PATH || undefined });
-    const context = await browser.newContext();
+    const context = await browser.newContext({ reducedMotion: "reduce" });
     const cookies = (request.headers.get("cookie") ?? "")
       .split(";")
       .map((c) => c.trim())

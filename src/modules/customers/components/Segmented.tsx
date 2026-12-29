@@ -1,6 +1,8 @@
 "use client";
 
-/** Radio group drawn as a segmented control (ui_design.md §5). Native radios, so arrow keys work. */
+import { segmentedItem, segmentedTrack, useSlidingThumb } from "@/src/components/ui/SegmentedTabs";
+
+/** Radio group drawn as a segmented control (ui_design.md §5, §13). Native radios, so arrow keys work. */
 export function Segmented<T extends string>({
   name,
   legend,
@@ -14,19 +16,20 @@ export function Segmented<T extends string>({
   options: readonly { value: T; label: string }[];
   onChange: (v: T) => void;
 }) {
+  const { thumbEl, itemRef, itemClass } = useSlidingThumb(options.findIndex((o) => o.value === value));
   return (
     <fieldset>
       <legend className="mb-1.5 block text-sm font-medium text-slate-700">
         {legend}
         <span className="ml-0.5 text-slate-400" aria-hidden>*</span>
       </legend>
-      <div className="inline-flex rounded-lg bg-slate-100 p-1">
-        {options.map((o) => (
+      <div className={segmentedTrack}>
+        {thumbEl}
+        {options.map((o, i) => (
           <label
             key={o.value}
-            className={`cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ease-out has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600/40 ${
-              value === o.value ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
-            }`}
+            ref={itemRef(i)}
+            className={`${segmentedItem} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600/40 ${itemClass(value === o.value)}`}
           >
             <input
               type="radio"

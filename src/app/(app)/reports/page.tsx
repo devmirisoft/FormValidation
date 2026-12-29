@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { card, focusRing, iconProps, pageSubtitle, pageTitle } from "@/src/components/ui/styles";
+import { PageTransition } from "@/src/components/ui/PageTransition";
+import { iconProps, pageSubtitle, pageTitle, tile, tileIcon, tileText } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
@@ -9,9 +9,9 @@ import { SECTIONS, sectionsFor } from "@/src/modules/reports/definitions";
 
 export default function Page() {
   return (
-    <Suspense fallback={<PageLoading label="Loading reports…" />}>
+    <PageTransition fallback={<PageLoading label="Loading reports…" />}>
       <ReportsHub />
-    </Suspense>
+    </PageTransition>
   );
 }
 
@@ -42,12 +42,12 @@ async function ReportsHub() {
             <li key={first.section}>
               <Link
                 href={`/reports/${first.section}`}
-                className={`${card} flex h-full items-start gap-3 p-5 transition-colors duration-150 ease-out hover:border-slate-300 ${focusRing}`}
+                className={`${tile} flex items-start gap-3`}
               >
-                <Icon {...iconProps} className="mt-0.5 shrink-0 text-slate-400" />
+                <Icon {...iconProps} className={`mt-0.5 ${tileIcon}`} />
                 <span>
                   <span className="block text-sm font-medium text-slate-900">{title}</span>
-                  <span className="mt-1 block text-sm text-slate-500">{description}</span>
+                  <span className={`mt-1 block text-sm ${tileText}`}>{description}</span>
                 </span>
               </Link>
             </li>

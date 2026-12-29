@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Download, Pencil } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { buttonClass } from "@/src/components/ui/Button";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { card, iconProps, sectionHeading, textLink } from "@/src/components/ui/styles";
@@ -25,9 +25,9 @@ type Params = PageProps<"/projects/[id]/accounts/quotation/[quotationId]">["para
 
 export default function Page(props: PageProps<"/projects/[id]/accounts/quotation/[quotationId]">) {
   return (
-    <Suspense fallback={<Loading label="Loading quotation…" />}>
+    <PageTransition fallback={<Loading label="Loading quotation…" />}>
       <QuotationPage params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

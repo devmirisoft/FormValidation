@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, FileText } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { EmptyState } from "@/src/components/ui/EmptyState";
 import { card, iconProps, pageSubtitle, pageTitle, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
@@ -13,9 +13,9 @@ import { PageLoading } from "@/src/modules/customers/components/Loading";
 
 export default function Page() {
   return (
-    <Suspense fallback={<PageLoading label="Loading the editor…" />}>
+    <PageTransition fallback={<PageLoading label="Loading the editor…" />}>
       <Editor />
-    </Suspense>
+    </PageTransition>
   );
 }
 

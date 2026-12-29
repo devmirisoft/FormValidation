@@ -89,7 +89,7 @@ export async function AdminDashboard({
       <Section title="Charts" scope={periodLabel}>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <BarChart title="Projects by stage" data={charts.byStage} orientation="horizontal" categoryLabel="Stage" valueLabel="projects" />
-          <BarChart title="Requests per month, last 12 months" data={charts.requestsPerMonth} orientation="vertical" categoryLabel="Month" valueLabel="requests" />
+          <BarChart title="Requests and closures per month, last 12 months" data={charts.requestsPerMonth} orientation="vertical" categoryLabel="Month" valueLabel="requests" lineLabel="closures" />
           <BarChart title="Open projects by days in current stage" data={charts.ageing} orientation="vertical" categoryLabel="Days in stage" valueLabel="projects" />
           <BarChart title="Projects by state" data={charts.byState} orientation="horizontal" categoryLabel="State" valueLabel="projects" />
         </div>

@@ -16,7 +16,7 @@ export function Toast({ message }: { message: string }) {
   return (
     <div
       role="status"
-      className="fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-3 rounded-card border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-xs"
+      className="animate-dialog fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-3 rounded-card border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-xs"
     >
       <CircleCheck {...iconProps} className="mt-0.5 shrink-0 text-success" />
       <p className="flex-1">{message}</p>

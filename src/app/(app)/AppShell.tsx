@@ -22,7 +22,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { focusRing, iconProps, input } from "@/src/components/ui/styles";
+import { focusRing, iconProps, input, menu, menuItem } from "@/src/components/ui/styles";
 import { can, canAccess, roleLabel, type AppModule, type Role, type StaffLevel } from "@/src/lib/permissions";
 import { logout } from "@/src/modules/auth/actions";
 import { Breadcrumbs } from "./Breadcrumbs";
@@ -44,7 +44,10 @@ const isActive = (pathname: string, href: string) => pathname === href || pathna
 export function AppShell({ user, children }: { user: ShellUser; children: ReactNode }) {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false); // mobile overlay
-  const [navHidden, setNavHidden] = useState(false); // desktop collapse
+  const [collapsed, setCollapsed] = useState(false); // desktop: icons only
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null); // name of the icon under the pointer, collapsed only
+  // Text beside an icon: fades and slides out when the sidebar collapses. The icons never move.
+  const fold = `whitespace-nowrap transition-[opacity,translate] duration-(--duration-panel) ease-in-out ${collapsed ? "lg:-translate-x-3 lg:opacity-0" : ""}`;
   const nav = NAV.filter((item) => canAccess(user.role, item.module) && (item.href !== "/fillForm" || can(user, "requestForm", "create")));
 
   useEffect(() => {
@@ -56,40 +59,52 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
 
   return (
     <div className="min-h-screen bg-slate-50 print:bg-white">
-      {navOpen && <div className="fixed inset-0 z-30 bg-slate-900/20 lg:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
+      {navOpen && <div className="animate-fade-in fixed inset-0 z-30 bg-slate-900/20 lg:hidden" onClick={() => setNavOpen(false)} aria-hidden />}
 
       <aside
         id="app-nav"
-        className={`fixed inset-y-0 left-0 z-40 w-60 flex-col border-r border-slate-200 bg-white print:hidden ${navOpen ? "flex" : navHidden ? "hidden" : "hidden lg:flex"}`}
+        style={{ viewTransitionName: "app-nav" }}
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width,translate,visibility] duration-(--duration-panel) ease-in-out lg:visible lg:translate-x-0 print:hidden ${
+          navOpen ? "" : "invisible -translate-x-full"
+        } ${collapsed ? "lg:w-18" : ""}`}
       >
-        <div className="flex h-14 items-center gap-2.5 border-b border-slate-200 px-4">
-          <Image src="/omsons-logo.png" alt="" width={28} height={28} className="h-7 w-7 rounded-full" />
-          <span className="text-sm font-semibold text-slate-900">Filter Validation</span>
+        <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-slate-200 px-5.5">
+          <Image src="/omsons-logo.png" alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-full" />
+          <span className={`text-sm font-semibold text-slate-900 ${fold}`}>Filter Validation</span>
           <button
             type="button"
             onClick={() => setNavOpen(false)}
             aria-label="Close navigation"
-            className={`ml-auto rounded-control p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden ${focusRing}`}
+            className={`-mr-2 ml-auto rounded-control p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden ${focusRing}`}
           >
             <X {...iconProps} />
           </button>
         </div>
-        <nav aria-label="Main" className="flex-1 overflow-y-auto p-3">
+        <nav aria-label="Main" className="flex-1 overflow-x-hidden overflow-y-auto p-3">
           <ul className="space-y-0.5">
             {nav.map(({ href, label, icon: Icon }) => {
               const active = isActive(pathname, href);
+              const showTip = (e: { currentTarget: HTMLElement }) => {
+                const { top, height } = e.currentTarget.getBoundingClientRect();
+                if (collapsed) setTip({ label, top: top + height / 2 });
+              };
+              const hideTip = () => setTip(null);
               return (
                 <li key={href}>
                   <Link
                     href={href}
                     onClick={() => setNavOpen(false)}
+                    onMouseEnter={showTip}
+                    onMouseLeave={hideTip}
+                    onFocus={showTip}
+                    onBlur={hideTip}
                     aria-current={active ? "page" : undefined}
-                    className={`flex h-9 items-center gap-2.5 rounded-control px-3 text-sm font-medium transition-colors duration-150 ease-out ${focusRing} ${
+                    className={`flex h-9 items-center gap-2.5 overflow-hidden rounded-control px-4 text-sm font-medium transition-colors duration-150 ease-out ${focusRing} ${
                       active ? "bg-brand-50 text-brand-600" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     }`}
                   >
-                    <Icon {...iconProps} />
-                    {label}
+                    <Icon {...iconProps} className="shrink-0" />
+                    <span className={fold}>{label}</span>
                   </Link>
                 </li>
               );
@@ -97,9 +112,19 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
           </ul>
         </nav>
       </aside>
+      {collapsed && tip && (
+        // The link already carries this name for screen readers.
+        <div
+          aria-hidden
+          style={{ top: tip.top }}
+          className="animate-fade-in pointer-events-none fixed left-20 z-50 hidden -translate-y-1/2 rounded-control bg-slate-900 px-2 py-1 text-xs font-medium whitespace-nowrap text-white lg:block print:hidden"
+        >
+          {tip.label}
+        </div>
+      )}
 
-      <div className={navHidden ? "" : "lg:pl-60 print:pl-0"}>
-        <header className="sticky top-0 z-20 flex h-14 print:hidden items-center gap-3 border-b border-slate-200 bg-white px-4 sm:px-6">
+      <div className={`transition-[padding] duration-(--duration-panel) ease-in-out print:pl-0 ${collapsed ? "lg:pl-18" : "lg:pl-60"}`}>
+        <header style={{ viewTransitionName: "app-bar" }} className="sticky top-0 z-20 flex h-14 print:hidden items-center gap-3 border-b border-slate-200 bg-white px-4 sm:px-6">
           <button
             type="button"
             onClick={() => setNavOpen(true)}
@@ -112,9 +137,12 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
           </button>
           <button
             type="button"
-            onClick={() => setNavHidden((v) => !v)}
-            aria-label={navHidden ? "Show navigation" : "Hide navigation"}
-            aria-expanded={!navHidden}
+            onClick={() => {
+              setCollapsed((v) => !v);
+              setTip(null);
+            }}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={!collapsed}
             aria-controls="app-nav"
             className={`-ml-1 hidden rounded-control p-1.5 text-slate-600 transition-colors duration-150 ease-out hover:bg-slate-100 lg:inline-flex ${focusRing}`}
           >
@@ -186,11 +214,11 @@ function UserMenu({ user }: { user: ShellUser }) {
           <span className="block text-xs text-slate-500">{role}</span>
         </span>
         <span className="sr-only sm:hidden">{`${user.name}, ${role}`}</span>
-        <ChevronDown {...iconProps} className="text-slate-400" />
+        <ChevronDown {...iconProps} className={`text-slate-400 transition-[rotate] duration-200 ease-smooth ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
-        <div id="user-menu" className="absolute right-0 z-30 mt-2 w-60 rounded-card border border-slate-200 bg-white p-1 shadow-xs">
+        <div id="user-menu" className={`${menu} absolute right-0 z-30 mt-2 w-60 p-1`}>
           <div className="px-3 py-2">
             <p className="truncate text-sm font-medium text-slate-900">{user.name}</p>
             <p className="truncate text-xs text-slate-500">{user.email}</p>
@@ -199,7 +227,7 @@ function UserMenu({ user }: { user: ShellUser }) {
           <form action={logout}>
             <button
               type="submit"
-              className={`flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusRing}`}
+              className={menuItem}
             >
               <LogOut {...iconProps} />
               Log out

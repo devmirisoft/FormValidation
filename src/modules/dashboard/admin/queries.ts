@@ -284,6 +284,7 @@ export async function getDashboardCharts(range: DateRange): Promise<DashboardCha
       label: monthFmt.format(start),
       shortLabel: shortFmt.format(start),
       value: all.filter((p) => p.createdAt >= start && p.createdAt < end).length,
+      line: all.filter(({ milestones: { CLOSURE_SIGNED: at } }) => at && at >= start && at < end).length,
       href: `/projects?requestMonth=${toYmd(start).slice(0, 7)}`,
     };
   });

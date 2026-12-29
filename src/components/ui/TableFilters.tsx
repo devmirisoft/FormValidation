@@ -112,7 +112,7 @@ function Control({ def, compact }: { def: FilterDef; compact: boolean }) {
         {compact ? `Filter by ${def.label.toLowerCase()}` : def.label}
       </label>
       {def.options ? (
-        <select id={id} value={value} onChange={(e) => set(def.name, e.target.value)} className={className}>
+        <select id={id} value={value} onChange={(e) => set(def.name, e.target.value)} className={compact ? `${className} min-w-max` : className}>
           <option value="">{compact ? def.label : "All"}</option>
           {def.options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>

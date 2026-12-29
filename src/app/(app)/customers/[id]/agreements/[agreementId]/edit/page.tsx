@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { iconProps, pageSubtitle, pageTitle, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { AgreementForm } from "@/src/modules/agreement/components/AgreementForm";
@@ -12,9 +12,9 @@ type Props = PageProps<"/customers/[id]/agreements/[agreementId]/edit">;
 
 export default function Page(props: Props) {
   return (
-    <Suspense fallback={<PageLoading label="Loading the editor…" />}>
+    <PageTransition fallback={<PageLoading label="Loading the editor…" />}>
       <Editor params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

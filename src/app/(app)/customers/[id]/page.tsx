@@ -2,12 +2,14 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { Clock, FileSignature, FolderKanban, UserRound } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
 import { EmptyState } from "@/src/components/ui/EmptyState";
+import { SegmentedTabs } from "@/src/components/ui/SegmentedTabs";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
-import { card, focusRing, iconProps, sectionHeading } from "@/src/components/ui/styles";
+import { card, iconProps, sectionHeading } from "@/src/components/ui/styles";
 import type { UserStatus } from "@/src/generated/prisma/enums";
 import { getCurrentUser } from "@/src/lib/auth";
 import { db } from "@/src/lib/db";
@@ -57,9 +59,9 @@ type User = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 export default function Page(props: PageProps<"/customers/[id]">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading customer…" />}>
+    <PageTransition fallback={<PageLoading label="Loading customer…" />}>
       <CustomerPage params={props.params} searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 
@@ -106,25 +108,17 @@ async function CustomerPage({
         }
       />
 
-      <nav aria-label="Customer sections" className="mb-6 border-b border-slate-200">
-        <ul className="flex flex-wrap gap-x-6">
-          {tabs.map((t) => (
-            <li key={t.key}>
-              <Link
-                href={t.key === "overview" ? `/customers/${id}` : `/customers/${id}?tab=${t.key}`}
-                aria-current={t.key === tab ? "page" : undefined}
-                className={`-mb-px inline-flex h-10 items-center border-b-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out ${focusRing} ${
-                  t.key === tab ? "border-brand-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-900"
-                }`}
-              >
-                {t.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <SegmentedTabs
+        label="Customer sections"
+        className="mb-6"
+        tabs={tabs.map((t) => ({
+          label: t.label,
+          href: t.key === "overview" ? `/customers/${id}` : `/customers/${id}?tab=${t.key}`,
+          current: t.key === tab,
+        }))}
+      />
 
-      <Suspense key={tab} fallback={<Loading label="Loading…" />}>
+      <PageTransition key={tab} fallback={<Loading label="Loading…" />}>
         {tab === "overview" && <Overview customer={customer} user={user} />}
         {tab === "contacts" && <Contacts customer={customer} user={user} canEdit={canEdit} />}
         {tab === "terms" && customer.terms && <Terms terms={customer.terms} />}
@@ -132,7 +126,7 @@ async function CustomerPage({
         {tab === "agreements" && <AgreementList user={user} customerId={customer.id} filters={parseAgreementFilters(sp)} />}
         {tab === "projects" && <ComingSoon icon={FolderKanban} what="Projects for this customer" />}
         {tab === "activity" && <ActivityTab customerId={customer.id} money={canSeeMoney(user.role)} />}
-      </Suspense>
+      </PageTransition>
     </div>
   );
 }

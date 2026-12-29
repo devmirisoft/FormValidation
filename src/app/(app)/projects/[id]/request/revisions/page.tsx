@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { iconProps, pageSubtitle, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { Loading } from "@/src/modules/customers/components/Loading";
 import { RevisionHistory } from "@/src/modules/request-form/components/RevisionHistory";
@@ -9,9 +9,9 @@ import { loadProject } from "@/src/modules/request-form/queries";
 
 export default function Page(props: PageProps<"/projects/[id]/request/revisions">) {
   return (
-    <Suspense fallback={<Loading label="Loading revisions…" />}>
+    <PageTransition fallback={<Loading label="Loading revisions…" />}>
       <Revisions params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

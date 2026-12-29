@@ -33,7 +33,7 @@ export function Sheet({
       ref={ref}
       onClose={onClose}
       aria-labelledby={titleId}
-      className="fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-full max-w-sm border-l border-slate-200 bg-white p-0 text-slate-700 backdrop:bg-slate-900/20"
+      className="fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-full max-w-sm border-l border-slate-200 bg-white p-0 text-slate-700 open:animate-sheet backdrop:animate-fade-in backdrop:bg-slate-900/20"
     >
       <div className="flex h-full flex-col">
         <div className="flex h-14 items-center justify-between border-b border-slate-200 px-5">

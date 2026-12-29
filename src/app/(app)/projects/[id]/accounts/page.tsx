@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { FilePlus } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { card, iconProps, sectionHeading, tableHeadCell, textLink } from "@/src/components/ui/styles";
@@ -19,9 +20,9 @@ import { PAYMENT_MODE_LABELS, PAYMENT_STATUS, PO_STATUS, PROFORMA_STATUS, QUOTAT
 
 export default function Page(props: PageProps<"/projects/[id]/accounts">) {
   return (
-    <Suspense fallback={<Loading label="Loading accounts…" />}>
+    <PageTransition fallback={<Loading label="Loading accounts…" />}>
       <ProjectAccounts params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

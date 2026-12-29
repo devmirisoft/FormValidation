@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { Button } from "@/src/components/ui/Button";
+import { segmentedItem, segmentedTrack, useSlidingThumb } from "@/src/components/ui/SegmentedTabs";
 import { useFilters } from "@/src/components/ui/TableFilters";
 import { focusRing, iconProps, input } from "@/src/components/ui/styles";
 import { isYmd, RANGE_OPTIONS, type DateRange, type RangeKey } from "../dates";
@@ -42,6 +43,7 @@ export function ReportFilters({ today, showDates, defaults, range, bases, select
   const uid = useId();
   const active = useActiveCount();
   const rangeKey = (values.range || defaults.range) as RangeKey;
+  const { thumbEl, itemRef, itemClass } = useSlidingThumb(RANGE_OPTIONS.findIndex((o) => o.key === rangeKey));
 
   const chooseRange = (key: RangeKey) =>
     setMany({
@@ -60,13 +62,13 @@ export function ReportFilters({ today, showDates, defaults, range, bases, select
         <>
           <fieldset>
             <legend className="sr-only">Period</legend>
-            <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1">
-              {RANGE_OPTIONS.map((o) => (
+            <div className={segmentedTrack}>
+              {thumbEl}
+              {RANGE_OPTIONS.map((o, i) => (
                 <label
                   key={o.key}
-                  className={`cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ease-out has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600/40 ${
-                    rangeKey === o.key ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  ref={itemRef(i)}
+                  className={`${segmentedItem} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600/40 ${itemClass(rangeKey === o.key)}`}
                 >
                   <input
                     type="radio"

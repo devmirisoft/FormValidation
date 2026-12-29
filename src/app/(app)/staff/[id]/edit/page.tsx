@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
@@ -8,9 +8,9 @@ import { getStaffMember, loadStaffFormContext } from "@/src/modules/staff/querie
 
 export default function Page(props: PageProps<"/staff/[id]/edit">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading staff member…" />}>
+    <PageTransition fallback={<PageLoading label="Loading staff member…" />}>
       <EditStaff params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

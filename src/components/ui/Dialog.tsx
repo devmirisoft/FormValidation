@@ -41,7 +41,7 @@ export function Dialog({
       onClose={onClose}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-slate-200 bg-white p-0 text-slate-700 backdrop:bg-slate-900/20"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-slate-200 bg-white p-0 text-slate-700 open:animate-dialog backdrop:animate-fade-in backdrop:bg-slate-900/20"
     >
       <div className="flex items-start justify-between gap-4 px-6 pt-5">
         <div>

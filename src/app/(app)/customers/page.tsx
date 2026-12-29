@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { Building2, FileText, Plus, SearchX } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
@@ -25,9 +25,9 @@ import {
 
 export default function Page(props: PageProps<"/customers">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading customers…" />}>
+    <PageTransition fallback={<PageLoading label="Loading customers…" />}>
       <CustomersPage searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

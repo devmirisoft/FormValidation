@@ -18,16 +18,77 @@
 
   /* Charts — validated single-series bar colour; never brand-600 for data marks */
   --color-chart-1: #1757ac;
+  /* The line drawn over the bars; validated against chart-1 (contrast, colour blindness) */
+  --color-chart-2: #e96513;
+
+  /* Molten orange — hover borders and tints, active options, chart highlights. Never text on white or a primary action. */
+  --color-molten-50: #fff4eb;
+  --color-molten-100: #ffe5d0;
+  --color-molten-400: #ff9b50;
+  --color-molten-500: #f47b20;
+  --color-molten-600: #e96513;
+  --color-molten-700: #c94d0c;
+  --shadow-molten: 0 4px 18px rgb(244 123 32 / 0.09);
+  --shadow-menu: 0 8px 24px rgb(15 23 42 / 0.09);
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-menu: 200ms;
+  --duration-normal: 250ms;
+  --duration-page: 300ms;
+  --duration-smooth: 350ms;
+  --duration-panel: 400ms;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-card: 0.75rem;
   --radius-control: 0.5rem;
 
-  /* Conditional form fields appear with opacity only (ui_design.md §10) */
-  --animate-fade-in: fade-in 150ms ease-out;
+  /* Conditional form fields and tooltips appear with opacity only */
+  --animate-fade-in: fade-in var(--duration-fast) ease-out;
+  --animate-menu: menu-in var(--duration-menu) var(--ease-smooth);
+  --animate-dialog: dialog-in var(--duration-normal) var(--ease-smooth);
+  --animate-sheet: sheet-in var(--duration-smooth) var(--ease-smooth);
+  /* Charts: bars grow from the baseline, then the line draws and its markers appear */
+  --animate-bar-x: bar-x var(--duration-panel) var(--ease-smooth) backwards;
+  --animate-bar-y: bar-y var(--duration-panel) var(--ease-smooth) backwards;
+  --animate-line: line-draw 600ms ease-out var(--duration-fast) backwards;
+  --animate-marker: fade-in var(--duration-normal) ease-out var(--duration-panel) backwards;
   @keyframes fade-in {
     from {
       opacity: 0;
+    }
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      translate: 100%;
+    }
+  }
+  @keyframes bar-x {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes bar-y {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes line-draw {
+    from {
+      stroke-dashoffset: 1;
     }
   }
 }
@@ -40,6 +101,176 @@
 
 body {
   @apply bg-slate-50 text-slate-900 print:bg-white;
+}
+
+/*
+ * Selects: one look for every native <select>. Unlayered, so it wins over the display and padding utilities.
+ * Browsers with customizable selects also get the styled menu; the rest keep their own menu under the same closed control.
+ */
+select {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.625rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+  cursor: pointer;
+}
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: flex;
+    gap: 0.5rem;
+    padding-block: 0;
+    padding-right: 0.625rem;
+    background-image: none;
+    /* Text too long for the control wraps onto a clipped second line, so the chevron always stays in view. */
+    line-height: 2.125rem;
+    white-space: normal;
+    overflow: clip;
+  }
+  select.h-8 {
+    line-height: 1.875rem;
+  }
+  select::picker-icon {
+    content: "";
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    align-self: center;
+    margin-inline-start: auto;
+    background: var(--color-slate-400);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition: rotate var(--duration-menu) var(--ease-smooth);
+  }
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+  ::picker(select) {
+    max-height: 18rem;
+    margin-block: 0.25rem;
+    padding: 0.25rem;
+    overflow-y: auto;
+    border: 1px solid var(--color-slate-200);
+    border-radius: var(--radius-card);
+    background: var(--color-white);
+    box-shadow: var(--shadow-menu);
+    opacity: 0;
+    translate: 0 -6px;
+    transition:
+      opacity var(--duration-menu) var(--ease-smooth),
+      translate var(--duration-menu) var(--ease-smooth),
+      display var(--duration-menu) allow-discrete,
+      overlay var(--duration-menu) allow-discrete;
+  }
+  select:open::picker(select) {
+    opacity: 1;
+    translate: 0;
+  }
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+  option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.25rem;
+    padding: 0.375rem 0.625rem;
+    border-radius: var(--radius-control);
+    color: var(--color-slate-700);
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.25rem;
+    text-align: left;
+    transition: background-color var(--duration-fast) ease-out;
+  }
+  option:hover,
+  option:focus {
+    background: var(--color-molten-50);
+    color: var(--color-slate-900);
+  }
+  option:focus-visible {
+    outline: 2px solid var(--color-molten-500);
+    outline-offset: -2px;
+  }
+  option:checked {
+    color: var(--color-slate-900);
+    font-weight: 500;
+  }
+  option:disabled {
+    background: none;
+    color: var(--color-slate-400);
+  }
+  option::checkmark {
+    content: "";
+    order: 1;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    margin-inline-start: auto;
+    background: var(--color-molten-600);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+}
+
+/*
+ * Page and tab changes (components/ui/PageTransition): the old page leaves to the left, the new one arrives from
+ * the right with a 9% shadow. The sidebar and top bar are named, so they stay still and on top.
+ */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.page-out) {
+  animation:
+    page-out var(--duration-page) var(--ease-smooth) both,
+    fade-out 120ms ease-out both;
+}
+::view-transition-new(.page-in) {
+  animation:
+    page-in var(--duration-page) var(--ease-smooth) both,
+    fade-in 200ms ease-out 80ms both;
+}
+@keyframes page-out {
+  to {
+    translate: -3rem;
+    box-shadow: 0 0 2rem rgb(15 23 42 / 0.09);
+  }
+}
+@keyframes page-in {
+  from {
+    translate: 3rem;
+    box-shadow: 0 0 2rem rgb(15 23 42 / 0.09);
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+::view-transition-group(app-nav),
+::view-transition-group(app-bar) {
+  animation: none;
+  z-index: 1;
+}
+::view-transition-old(app-nav),
+::view-transition-old(app-bar) {
+  display: none;
+}
+::view-transition-new(app-nav),
+::view-transition-new(app-bar) {
+  animation: none;
 }
 
 /* Agreement text (modules/agreement): allowlisted HTML, styled here because preflight resets these tags. */
@@ -127,8 +358,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  select::picker-icon,
+  ::picker(select),
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
   }
 }

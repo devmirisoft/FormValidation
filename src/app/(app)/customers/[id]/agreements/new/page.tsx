@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { iconProps, pageSubtitle, pageTitle, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
@@ -14,9 +14,9 @@ type Props = PageProps<"/customers/[id]/agreements/new">;
 
 export default function Page(props: Props) {
   return (
-    <Suspense fallback={<PageLoading label="Loading…" />}>
+    <PageTransition fallback={<PageLoading label="Loading…" />}>
       <NewAgreement params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

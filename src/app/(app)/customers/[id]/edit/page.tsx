@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
@@ -9,9 +9,9 @@ import { getCustomer, listAssignableStaff } from "@/src/modules/customers/querie
 
 export default function Page(props: PageProps<"/customers/[id]/edit">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading customer…" />}>
+    <PageTransition fallback={<PageLoading label="Loading customer…" />}>
       <EditCustomer params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

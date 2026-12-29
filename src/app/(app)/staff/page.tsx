@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { MapIcon, Pencil, Plus, SearchX, Users } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
@@ -26,9 +26,9 @@ import {
 
 export default function Page(props: PageProps<"/staff">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading staff…" />}>
+    <PageTransition fallback={<PageLoading label="Loading staff…" />}>
       <StaffPage searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

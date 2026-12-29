@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, History } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { Badge } from "@/src/components/ui/Badge";
 import { DataTable } from "@/src/components/ui/DataTable";
 import { EmptyState } from "@/src/components/ui/EmptyState";
@@ -15,9 +15,9 @@ import { formatDate } from "@/src/modules/dashboard/admin/types";
 
 export default function Page() {
   return (
-    <Suspense fallback={<PageLoading label="Loading versions…" />}>
+    <PageTransition fallback={<PageLoading label="Loading versions…" />}>
       <Versions />
-    </Suspense>
+    </PageTransition>
   );
 }
 

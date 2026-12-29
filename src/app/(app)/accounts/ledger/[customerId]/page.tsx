@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { buttonClass } from "@/src/components/ui/Button";
 import { card, iconProps, input, label, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
@@ -18,9 +18,9 @@ type Props = PageProps<"/accounts/ledger/[customerId]">;
 
 export default function Page(props: Props) {
   return (
-    <Suspense fallback={<PageLoading label="Loading ledger…" />}>
+    <PageTransition fallback={<PageLoading label="Loading ledger…" />}>
       <LedgerPage params={props.params} searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

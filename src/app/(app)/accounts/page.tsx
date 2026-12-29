@@ -1,18 +1,20 @@
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, BookOpen, FileText, Inbox, SearchX, Settings, Wallet } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { buttonClass } from "@/src/components/ui/Button";
 import { DataTable } from "@/src/components/ui/DataTable";
 import { EmptyState } from "@/src/components/ui/EmptyState";
+import { SegmentedTabs } from "@/src/components/ui/SegmentedTabs";
 import { StatTile } from "@/src/components/ui/StatTile";
 import { FilterActions, FilterCell, FiltersProvider, GlobalSearch, type FilterDef } from "@/src/components/ui/TableFilters";
-import { card, focusRing, iconProps, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
+import { card, iconProps, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
 import { signedUrl } from "@/src/lib/storage";
 import { formatDate, formatINRCompact } from "@/src/modules/dashboard/admin/types";
-import { PageLoading } from "@/src/modules/customers/components/Loading";
+import { Loading, PageLoading } from "@/src/modules/customers/components/Loading";
 import { TERMS_LABELS, formatINR } from "@/src/modules/customers/options";
 import { ReviewPurchaseOrder } from "@/src/modules/accounts/components/DocumentActions";
 import { StatusBadge, drCr } from "@/src/modules/accounts/components/LedgerTable";
@@ -61,9 +63,9 @@ function href(f: F, change: Partial<F> = {}) {
 
 export default function Page(props: PageProps<"/accounts">) {
   return (
-    <Suspense fallback={<PageLoading label="Loading accounts…" />}>
+    <PageTransition fallback={<PageLoading label="Loading accounts…" />}>
       <AccountsPage searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 
@@ -110,31 +112,19 @@ async function AccountsPage({ searchParams }: { searchParams: PageProps<"/accoun
         </div>
       </div>
 
-      <nav aria-label="Accounts sections" className="mb-6 overflow-x-auto border-b border-slate-200">
-        <ul className="flex gap-6">
-          {views.map(([v, label]) => (
-            <li key={v}>
-              <Link
-                href={href({ view: v, q: "", status: "", page: 1 })}
-                aria-current={v === view ? "page" : undefined}
-                className={`-mb-px inline-flex h-10 items-center border-b-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out ${focusRing} ${
-                  v === view ? "border-brand-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-900"
-                }`}
-              >
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <SegmentedTabs
+        label="Accounts sections"
+        className="mb-6"
+        tabs={views.map(([v, label]) => ({ label, href: href({ view: v, q: "", status: "", page: 1 }), current: v === view }))}
+      />
 
-      <Suspense key={view} fallback={<PageLoading label="Loading…" />}>
+      <PageTransition key={view} fallback={<Loading label="Loading…" />}>
         {view === "quotations" && <Quotations user={user} f={f} staff={staff} />}
         {view === "proformas" && <Proformas user={user} f={f} />}
         {view === "purchase-orders" && <PurchaseOrders user={user} f={f} staff={staff} />}
         {view === "payments" && <Payments user={user} f={f} staff={staff} />}
         {view === "ledgers" && <Ledgers user={user} f={f} />}
-      </Suspense>
+      </PageTransition>
     </div>
   );
 }

@@ -30,7 +30,7 @@ import { Button } from "@/src/components/ui/Button";
 import { Dialog } from "@/src/components/ui/Dialog";
 import { FieldRow, fieldProps } from "@/src/components/ui/FieldRow";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
-import { caption, card, focusRing, iconProps, input, sectionHeading, textLink } from "@/src/components/ui/styles";
+import { caption, card, focusRing, iconProps, input, menu, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { useAction } from "@/src/modules/customers/components/ActionButtons";
 import { createAgreement, saveAgreementDraft, sendAgreement } from "../actions";
 import { ALLOWED_TAGS, MERGE_FIELDS, renderAgreementHtml, type MergeValues } from "../html";
@@ -300,7 +300,7 @@ export function AgreementForm({ agreement, values, omsons, customerSigners }: Ed
                 <summary className={`flex h-8 cursor-pointer list-none items-center rounded-control px-2 text-sm text-slate-600 hover:bg-slate-200 ${focusRing}`}>
                   Allowed tags
                 </summary>
-                <div className="absolute right-0 z-10 mt-1 w-72 rounded-card border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xs">
+                <div className={`${menu} absolute right-0 z-10 mt-1 w-72 p-4 text-sm text-slate-700`}>
                   <p className="font-mono text-xs leading-5">{ALLOWED_TAGS.map((t) => `<${t}>`).join(" ")}</p>
                   <p className={`${caption} mt-2`}>
                     Links: http, https and mailto only. Style: text-align only. <span className="font-mono">div</span> only as a page break. Everything else is

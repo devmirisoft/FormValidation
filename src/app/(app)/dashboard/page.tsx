@@ -1,6 +1,7 @@
-import { Suspense, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { CircleCheck, FileText, LayoutDashboard, LoaderCircle, MessagesSquare, PenLine, Wallet } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { EmptyState } from "@/src/components/ui/EmptyState";
 import { StatTile } from "@/src/components/ui/StatTile";
 import { card, caption, iconProps, pageTitle, sectionHeading } from "@/src/components/ui/styles";
@@ -19,7 +20,7 @@ import type { SessionUser } from "@/src/modules/request-form/queries";
 
 export default function Page(props: PageProps<"/dashboard">) {
   return (
-    <Suspense
+    <PageTransition
       fallback={
         <p className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-8 text-sm text-slate-500 sm:px-6">
           <LoaderCircle {...iconProps} className="animate-spin" /> Loading dashboard…
@@ -27,7 +28,7 @@ export default function Page(props: PageProps<"/dashboard">) {
       }
     >
       <RoleDashboard searchParams={props.searchParams} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

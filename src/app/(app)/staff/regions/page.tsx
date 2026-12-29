@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
@@ -8,9 +8,9 @@ import { getRegionMap } from "@/src/modules/staff/queries";
 
 export default function Page() {
   return (
-    <Suspense fallback={<PageLoading label="Loading regions…" />}>
+    <PageTransition fallback={<PageLoading label="Loading regions…" />}>
       <Regions />
-    </Suspense>
+    </PageTransition>
   );
 }
 

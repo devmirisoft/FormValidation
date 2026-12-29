@@ -1,4 +1,4 @@
-# UI Design — Omsons Filter Validation
+<!-- # UI Design — Omsons Filter Validation
 
 Follow this for every screen, component and style change. Goal: **calm, data-first, professional**.
 Think Linear / Stripe Dashboard / Vercel: restraint, generous whitespace, one accent colour, precise typography.
@@ -168,7 +168,246 @@ No zebra stripes, no vertical borders. Numbers right-aligned. Pagination + count
 6. Keyboard: can Tab through every control with a visible focus ring?
 7. Checked at 375px, 768px and 1440px widths?
 
-## Tab transition
+## 13. Tab transition
 
 1. For tab transition there should be smooth sliding animation
-2. slide should be with an 9% shadow effect
+2. slide should be with an 9% shadow effect -->
+
+
+# UI Design Enhancement — Motion, Interaction & Visual Polish
+
+Follow these rules across every screen, component and interaction. The objective is a **premium, modern, animated and professional dashboard** inspired by Linear, Stripe and high-quality SaaS applications.
+
+Maintain the existing Omsons visual identity, typography and spacing system while introducing richer motion and a molten orange interaction accent.
+
+## 1. Updated colour tokens
+
+Keep the existing navy brand colour for primary actions and navigation.
+
+Introduce molten orange exclusively for interactive hover states and subtle highlights.
+
+```css
+@theme {
+  /* Molten orange interaction palette */
+  --color-molten-50: #fff4eb;
+  --color-molten-100: #ffe5d0;
+  --color-molten-400: #ff9b50;
+  --color-molten-500: #f47b20;
+  --color-molten-600: #e96513;
+  --color-molten-700: #c94d0c;
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+  --duration-smooth: 350ms;
+  --duration-panel: 400ms;
+}
+```
+
+Orange must not overpower the interface. Use it for hover borders, subtle backgrounds, active interaction indicators and focus feedback.
+
+## 2. Animated sidebar navigation
+
+The sidebar must support smooth animated expansion and collapse.
+
+- Expanded width: 240px.
+- Collapsed width: 72px.
+- Animate width and content positioning smoothly.
+- Use a 350–400ms ease-in-out transition.
+- Icons remain fixed and properly aligned during expansion.
+- Text labels fade and slide horizontally when appearing or disappearing.
+- Tooltips appear on hover when collapsed.
+- Main content automatically adjusts to the sidebar width.
+- Avoid abrupt layout jumps or content reflow.
+
+### Sidebar toggle interaction
+
+When clicking the sidebar toggle:
+1. Sidebar smoothly slides between expanded and collapsed states.
+2. Main content shifts horizontally in sync.
+3. Logo transitions into its compact version.
+4. Navigation labels fade and slide out.
+5. Icons remain visible throughout.
+
+Active navigation items should retain the existing navy active-state styling.
+
+## 3. Animated tab and page transitions
+
+Every navigation change should feel like a smooth application transition rather than an instant content replacement.
+
+- Use horizontal sliding transitions between pages.
+- New page content slides in from the right.
+- Previous page content exits towards the left.
+- Use approximately 250–350ms duration.
+- Apply a subtle 9% shadow effect during the transition to create depth.
+- Fade content slightly during movement.
+- Prevent overlapping pages and horizontal overflow.
+- Keep the sidebar and top navigation stationary during page transitions.
+
+Use a restrained motion curve such as:
+
+```css
+cubic-bezier(0.22, 1, 0.36, 1)
+```
+
+Do not animate every individual element unnecessarily.
+
+## 4. Molten orange tile hover effects
+
+Replace the existing greyish border-only hover effect on dashboard tiles and interactive cards.
+
+On hover:
+
+- Border transitions to molten orange.
+- Introduce a very subtle molten-orange background tint.
+- Add a soft orange ambient shadow.
+- Icons can transition from slate to molten orange.
+- Maintain the original tile dimensions.
+- No excessive scaling, bouncing or flashing.
+
+Example:
+
+```css
+.interactive-tile {
+  transition:
+    border-color 250ms ease,
+    background-color 250ms ease,
+    box-shadow 250ms ease;
+}
+
+.interactive-tile:hover {
+  border-color: var(--color-molten-500);
+  background-color: var(--color-molten-50);
+  box-shadow: 0 4px 18px rgba(244, 123, 32, 0.09);
+}
+```
+
+Apply consistently to:
+- Dashboard KPI tiles.
+- Action queue cards.
+- Clickable summary cards.
+- Interactive dashboard widgets.
+
+Non-interactive cards should retain their normal appearance.
+
+## 5. Dashboard — combined line and bar charts
+
+Upgrade dashboard charts to support combined bar and line visualisations.
+
+### Chart appearance
+
+- Bars represent primary numerical metrics.
+- Lines represent trends, progress or comparative metrics.
+- Both should share the same chart area.
+- Use a clean, restrained colour palette.
+- Keep the existing chart typography and gridline styling.
+- Use rounded bar tops.
+- Use smooth line connections.
+- Add small circular markers to line data points.
+- Show a clear legend when multiple metrics are present.
+- Display interactive tooltips on hover.
+
+### Chart interactions
+
+- Animate chart rendering on initial page load.
+- Smoothly transition chart data when date filters change.
+- Highlight the corresponding bar and line point on hover.
+- Keep chart transitions subtle and professional.
+
+Use a shared axis where metrics have compatible units. If they have different units or scales, use clearly labelled separate axes rather than misleading comparisons.
+
+Retain the existing View as table functionality.
+
+## 6. Custom dropdowns and select menus
+
+Replace browser-default HTML dropdown appearances with a consistent custom-designed select component.
+
+All dropdowns must visually match the existing input components.
+
+### Closed state
+
+- White background.
+- Slate border.
+- 8px corner radius.
+- 36px height.
+- Consistent internal padding.
+- Chevron icon aligned to the right.
+
+### Open state
+
+- White floating menu.
+- Rounded corners.
+- Subtle shadow.
+- Smooth fade and slide-down animation.
+- Clear spacing between options.
+- Active option highlighted with a subtle molten-orange tint.
+- Selected option indicated with a check icon.
+
+### Interaction
+
+- Chevron rotates when opened.
+- Menu closes when clicking outside.
+- Escape closes the menu.
+- Arrow keys navigate options.
+- Enter selects the highlighted option.
+- Maintain visible keyboard focus.
+
+Use the same design for:
+- Filter dropdowns.
+- Date-range selectors.
+- User-role selectors.
+- Table column filters.
+- Form selects.
+- Dashboard controls.
+
+Use accessible native select elements when appropriate, but ensure their appearance matches the design system. Use a custom listbox where richer menu animation and control are needed.
+
+## 7. Global interaction and motion system
+
+Apply a consistent motion language throughout the application.
+
+| Interaction | Duration |
+|---|---:|
+| Button hover | 150ms |
+| Tile hover | 250ms |
+| Dropdown opening | 200ms |
+| Sidebar transition | 400ms |
+| Tab transition | 300ms |
+| Modal opening | 250ms |
+| Tooltip appearance | 150ms |
+
+Use smooth ease-out transitions.
+
+Avoid:
+- Bouncing animations.
+- Excessive scaling.
+- Constant decorative animations.
+- Large glowing shadows.
+- Unnecessary parallax.
+- Animations that delay user interaction.
+
+Respect `prefers-reduced-motion` and provide immediate transitions when reduced motion is enabled.
+
+## 8. Updated visual quality standards
+
+The application must feel:
+
+- Smooth and responsive.
+- Premium and sophisticated.
+- Consistent across all modules.
+- Data-first, without unnecessary decoration.
+- Visually engaging without becoming colourful or distracting.
+
+Keep the existing typography, whitespace, card radius, table design, button hierarchy and accessibility standards.
+
+## 9. Implementation requirements
+
+- Reuse existing components from `src/components/ui/`.
+- Use the existing project animation library if available; otherwise use CSS transitions or Framer Motion where appropriate.
+- Avoid introducing unnecessary dependencies.
+- Maintain existing business logic, API calls, permissions and data structures.
+- Ensure sidebar and page transitions work on desktop and mobile.
+- Test dropdowns with mouse, keyboard and touch.
+- Ensure no layout shift or horizontal overflow during animations.
+
+**Important:** These are UI enhancements, not a request to redesign the application from scratch. Preserve the established Omsons design language and improve the quality of its interactions.

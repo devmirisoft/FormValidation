@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { Button } from "@/src/components/ui/Button";
-import { focusRing, iconProps } from "@/src/components/ui/styles";
+import { iconProps, menu, menuItem as item } from "@/src/components/ui/styles";
 import { logReportPrint } from "../actions";
 
 type Props = {
@@ -14,8 +14,6 @@ type Props = {
   /** Why downloads are off (too many rows, report not available yet); null = allowed. */
   blocked: string | null;
 };
-
-const item = `flex h-9 w-full items-center gap-2 rounded-control px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusRing}`;
 
 export function ExportMenu({ reportId, params, rowCount, blocked }: Props) {
   const [open, setOpen] = useState(false);
@@ -57,10 +55,10 @@ export function ExportMenu({ reportId, params, rowCount, blocked }: Props) {
     <div ref={ref} className="relative print:hidden">
       <Button icon={<Download {...iconProps} />} aria-expanded={open} aria-controls={menuId} onClick={() => setOpen((v) => !v)}>
         Export
-        <ChevronDown {...iconProps} className="-mr-1 text-slate-400" />
+        <ChevronDown {...iconProps} className={`-mr-1 text-slate-400 transition-[rotate] duration-200 ease-smooth ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
-        <div id={menuId} className="absolute right-0 z-30 mt-2 w-64 rounded-card border border-slate-200 bg-white p-1 shadow-xs">
+        <div id={menuId} className={`${menu} absolute right-0 z-30 mt-2 w-64 p-1`}>
           {blocked && <p className="px-3 py-2 text-xs text-slate-500">{blocked}</p>}
           {download("csv", "Download CSV", FileText)}
           {download("xlsx", "Download Excel", FileSpreadsheet)}

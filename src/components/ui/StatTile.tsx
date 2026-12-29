@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { card, focusRing, iconProps } from "./styles";
+import { card, iconProps, tile, tileIcon, tileText } from "./styles";
 
 type Props = {
   label: string;
@@ -20,8 +20,8 @@ export function StatTile({ label, value, valueTitle, caption, href, icon: Icon, 
   const body = (
     <>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
-        {Icon && <Icon {...iconProps} className="shrink-0 text-slate-400" />}
+        <p className={`text-sm font-medium ${tileText}`}>{label}</p>
+        {Icon && <Icon {...iconProps} className={tileIcon} />}
       </div>
       <p
         title={valueTitle}
@@ -29,15 +29,12 @@ export function StatTile({ label, value, valueTitle, caption, href, icon: Icon, 
       >
         {value}
       </p>
-      {caption && <div className="mt-1 text-xs text-slate-500">{caption}</div>}
+      {caption && <div className={`mt-1 text-xs ${tileText}`}>{caption}</div>}
     </>
   );
   if (!href) return <div className={`${card} h-full p-5`}>{body}</div>;
   return (
-    <Link
-      href={href}
-      className={`${card} block h-full p-5 transition-colors duration-150 ease-out hover:border-slate-300 ${focusRing}`}
-    >
+    <Link href={href} className={`${tile} block`}>
       {body}
     </Link>
   );

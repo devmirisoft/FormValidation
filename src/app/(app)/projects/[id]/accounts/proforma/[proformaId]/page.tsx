@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { buttonClass } from "@/src/components/ui/Button";
 import { card, iconProps, sectionHeading, textLink } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
@@ -18,9 +18,9 @@ type Params = PageProps<"/projects/[id]/accounts/proforma/[proformaId]">["params
 
 export default function Page(props: PageProps<"/projects/[id]/accounts/proforma/[proformaId]">) {
   return (
-    <Suspense fallback={<Loading label="Loading proforma invoice…" />}>
+    <PageTransition fallback={<Loading label="Loading proforma invoice…" />}>
       <ProformaPage params={props.params} />
-    </Suspense>
+    </PageTransition>
   );
 }
 

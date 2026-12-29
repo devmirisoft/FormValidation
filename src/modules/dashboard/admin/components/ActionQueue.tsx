@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CircleCheck, Clock, FilePen, FileSignature, MessagesSquare, PackageX, PenLine, UserPlus, Wallet } from "lucide-react";
-import { card, focusRing, iconProps } from "@/src/components/ui/styles";
+import { iconProps, tile, tileIcon, tileText } from "@/src/components/ui/styles";
 import type { ActionItem } from "../types";
 
 const ICONS = {
@@ -22,16 +22,13 @@ export function ActionQueue({ items }: { items: ActionItem[] }) {
         const pending = item.count > 0;
         return (
           <li key={item.key}>
-            <Link
-              href={item.href}
-              className={`${card} block h-full p-5 transition-colors duration-150 ease-out hover:border-slate-300 ${focusRing}`}
-            >
+            <Link href={item.href} className={`${tile} block`}>
               <div className="flex items-start justify-between gap-2">
-                <p className="flex items-center gap-2 text-sm font-medium text-slate-500">
+                <p className={`flex items-center gap-2 text-sm font-medium ${tileText}`}>
                   {pending && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />}
                   {item.label}
                 </p>
-                <Icon {...iconProps} className="shrink-0 text-slate-400" />
+                <Icon {...iconProps} className={tileIcon} />
               </div>
               {pending ? (
                 <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-slate-900">{item.count}</p>

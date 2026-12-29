@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CircleCheck, Clock, SearchX } from "lucide-react";
 import { EmptyState } from "@/src/components/ui/EmptyState";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { SegmentedTabs } from "@/src/components/ui/SegmentedTabs";
 import { FiltersProvider } from "@/src/components/ui/TableFilters";
 import { card, pageSubtitle, pageTitle, sectionHeading, textLink } from "@/src/components/ui/styles";
@@ -233,7 +234,9 @@ export function ReportShell({ def, q, result, options, filterLines, user, genera
         <p className="sr-only" aria-live="polite">
           {def.asOfToday ? "As of today" : rangeCaption(q.range)}
         </p>
-        <ReportBody>{body}</ReportBody>
+        <ReportBody>
+          <PageTransition key={def.id}>{body}</PageTransition>
+        </ReportBody>
       </FiltersProvider>
     </div>
   );

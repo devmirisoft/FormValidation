@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { PageTransition } from "@/src/components/ui/PageTransition";
 import { pageSubtitle, pageTitle } from "@/src/components/ui/styles";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
@@ -9,9 +9,9 @@ import { listAssignableStaff } from "@/src/modules/customers/queries";
 
 export default function Page() {
   return (
-    <Suspense fallback={<PageLoading label="Loading form…" />}>
+    <PageTransition fallback={<PageLoading label="Loading form…" />}>
       <NewCustomer />
-    </Suspense>
+    </PageTransition>
   );
 }
 
