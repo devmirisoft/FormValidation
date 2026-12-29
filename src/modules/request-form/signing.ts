@@ -4,6 +4,8 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import type { Prisma, ProjectStage, RequestStatus } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
 import { sendSignCodeEmail, sendSignatureRequestEmail } from "@/src/lib/mailer";
+import { storage } from "@/src/lib/storage";
+import type { RequestDraft } from "./schema";
 
 const LINK_TTL_MS = 72 * 60 * 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -90,6 +92,18 @@ export async function sendSignLinks(links: PendingLink[], requestNo: string): Pr
     }
   }
   return failed;
+}
+
+/** Signature images by file id, embedded as data URLs: the public signing page has no session for /api/uploads. */
+export async function embedSignatures(formId: string, data: RequestDraft): Promise<Map<string, string>> {
+  const ids = data.signatories.flatMap((s) => (s.signature ? [s.signature.id] : []));
+  if (!ids.length) return new Map();
+  const files = await db.uploadedFile.findMany({
+    where: { id: { in: ids }, requestFormId: formId, requestAttachmentKind: "signature" },
+    select: { id: true, mimeType: true, storageKey: true },
+  });
+  return new Map(await Promise.all(files.map(async (f): Promise<[string, string]> =>
+    [f.id, `data:${f.mimeType};base64,${Buffer.from(await storage.get(f.storageKey)).toString("base64")}`])));
 }
 
 export function isSigningOpen(form: { status: RequestStatus; signedAt: Date | null }) {

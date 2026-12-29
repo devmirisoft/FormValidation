@@ -14,7 +14,7 @@ import { customerScopeWhere } from "@/src/lib/scope";
 import { newStorageKey, sniffMime, storage, type AllowedMime } from "@/src/lib/storage";
 
 import { nextProjectNumber } from "./numbering";
-import { MAX_UPLOAD_BYTES, MEMBRANE_TYPES, SCHEMA_VERSION, UPLOAD_KINDS, revisionLabel, type UploadKind } from "./options";
+import { MEMBRANE_TYPES, SCHEMA_VERSION, UPLOAD_KINDS, maxUploadBytes, revisionLabel, type UploadKind } from "./options";
 import { customerSelect, getProject, listMembraneOptions, projectScopeWhere, toSnapshot, type SessionUser } from "./queries";
 import {
   customOptionSchema,
@@ -150,6 +150,7 @@ async function attachFiles(tx: Tx, formId: string | null, user: SessionUser, d: 
   const refs: [UploadKind, FileRef | null][] = [
     ["manufacturing", d.product.unprepared ? d.product.manufacturingFile : null],
     ["disposition", d.disposition.file],
+    ...d.signatories.map((s): [UploadKind, FileRef | null] => ["signature", s.signature]),
   ];
   const stagedIds: string[] = [];
   const validate = async (kind: UploadKind, ref: FileRef | null): Promise<FileRef | null> => {
@@ -164,16 +165,21 @@ async function attachFiles(tx: Tx, formId: string | null, user: SessionUser, d: 
       },
       select: { id: true, originalName: true, size: true, mimeType: true, requestFormId: true },
     });
-    if (!file || file.size > MAX_UPLOAD_BYTES || !(UPLOAD_KINDS[kind].mimes as readonly string[]).includes(file.mimeType)) {
+    if (!file || file.size > maxUploadBytes(kind) || !(UPLOAD_KINDS[kind].mimes as readonly string[]).includes(file.mimeType)) {
       throw new ActionError("An attached file is unavailable. Remove it and attach it again.");
     }
     if (!file.requestFormId) stagedIds.push(file.id);
     return { id: file.id, name: file.originalName, size: file.size };
   };
-  const [manufacturingFile, dispositionFile] = await Promise.all(refs.map(([kind, ref]) => validate(kind, ref)));
+  const [manufacturingFile, dispositionFile, ...signatures] = await Promise.all(refs.map(([kind, ref]) => validate(kind, ref)));
   return {
     stagedIds,
-    data: { ...d, product: { ...d.product, manufacturingFile }, disposition: { ...d.disposition, file: dispositionFile } },
+    data: {
+      ...d,
+      product: { ...d.product, manufacturingFile },
+      disposition: { ...d.disposition, file: dispositionFile },
+      signatories: d.signatories.map((s, i) => ({ ...s, signature: signatures[i] })),
+    },
   };
 }
 
@@ -628,11 +634,11 @@ export async function addCustomOption(raw: unknown): Promise<{ ok: true; value: 
   });
 }
 
-/** Stores an attachment for the open draft. Type and the 100 MB limit are checked here, from the bytes. */
+/** Stores an attachment for the open draft. Type and size limit are checked here, from the bytes. */
 export async function uploadRequestFile(formData: FormData): Promise<{ ok: true; file: FileRef } | Fail> {
   const { user, ctx } = await session();
   const kind = formData.get("kind");
-  if (kind !== "manufacturing" && kind !== "disposition") return fail("Unknown attachment.");
+  if (kind !== "manufacturing" && kind !== "disposition" && kind !== "signature") return fail("Unknown attachment.");
   const projectId = formData.get("projectId");
   if (projectId !== null && (typeof projectId !== "string" || projectId.length > 64)) return fail(NOT_FOUND);
   if (!can(user, "requestForm", projectId ? "edit" : "create")) return fail(NO_PERMISSION);
@@ -651,12 +657,19 @@ export async function uploadRequestFile(formData: FormData): Promise<{ ok: true;
   const file = formData.get("file");
   const spec = UPLOAD_KINDS[kind];
   if (!(file instanceof File) || file.size === 0) return fail("Choose a file to upload.");
-  if (file.size > MAX_UPLOAD_BYTES) return fail("Files can be up to 100 MB. Compress it or split it and try again.");
+  if (file.size > maxUploadBytes(kind)) {
+    return fail(kind === "signature" ? "Signature images can be up to 2 MB. Use a smaller image and try again." : "Files can be up to 100 MB. Compress it or split it and try again.");
+  }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = sniffMime(bytes, spec.mimes as readonly AllowedMime[]);
-  const extension = ({ "application/pdf": ".pdf", "application/msword": ".doc",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx" } as const);
-  if (!mime || !(mime in extension) || !file.name.toLowerCase().endsWith(extension[mime as keyof typeof extension])) {
+  const extensions: Record<AllowedMime, string[]> = {
+    "application/pdf": [".pdf"],
+    "application/msword": [".doc"],
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+    "image/png": [".png"],
+    "image/jpeg": [".jpg", ".jpeg"],
+  };
+  if (!mime || !extensions[mime].some((x) => file.name.toLowerCase().endsWith(x))) {
     return fail(`Upload a ${spec.label} file.`);
   }
 

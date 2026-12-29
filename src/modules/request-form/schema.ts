@@ -13,6 +13,7 @@ import {
   STERILIZATION_METHODS,
   STUDIES,
   UNITS,
+  isQsUnit,
   type SectionKey,
 } from "./options";
 
@@ -68,6 +69,8 @@ const signatory = z.object({
   email: z.string().trim().toLowerCase().max(254).nullable().default(null).transform((v) => v || null),
   /** Set when picked from the customer's contacts. */
   contactId: z.string().max(64).nullable().default(null),
+  /** Optional picture of the signature. Shown beside the name; the emailed code is still what signs. */
+  signature: fileRef.nullable().default(null),
 });
 
 export const draftSchema = z.object({
@@ -172,7 +175,7 @@ function checkSubmit(d: RequestDraft, ctx: z.RefinementCtx) {
   if (p.components.length === 0) issue(["product", "components"], "Add at least one component.");
   p.components.forEach((c, i) => {
     if (!c.name) issue(["product", "components", i, "name"], "Enter the component name.");
-    if (c.value == null || c.value < 0) issue(["product", "components", i, "value"], "Enter a value of 0 or more.");
+    if (!isQsUnit(c.unit) && (c.value == null || c.value < 0)) issue(["product", "components", i, "value"], "Enter a value of 0 or more.");
     if (!c.unit) issue(["product", "components", i, "unit"], "Choose the units.");
   });
   if (p.ph == null) issue(["product", "ph"], "Enter the pH of the test product.");
@@ -239,6 +242,7 @@ function normalize(d: RequestDraft): RequestDraft {
     },
     product: {
       ...p,
+      components: p.components.map((c) => (isQsUnit(c.unit) ? { ...c, value: null } : c)),
       manufacturingText: p.unprepared ? p.manufacturingText : null,
       manufacturingFile: p.unprepared ? p.manufacturingFile : null,
     },
@@ -248,7 +252,8 @@ function normalize(d: RequestDraft): RequestDraft {
 /**
  * Everything a submitted revision must satisfy. Its output is the snapshot stored on RequestRevision.data.
  * Guarantees beyond the types: customer is set; conditional fields (autoclave, gamma, other cycles,
- * integrity tests, manufacturing procedure) are non-null exactly when their condition holds.
+ * integrity tests, manufacturing procedure) are non-null exactly when their condition holds;
+ * a component's value is null exactly when its unit is q.s. (isQsUnit).
  */
 export const submitSchema = draftSchema.superRefine(checkSubmit).transform(normalize);
 

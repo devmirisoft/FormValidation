@@ -7,7 +7,7 @@ test("row actions menu pops up, dismisses, and stays in the window while scrolli
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1440, height: 700 } });
   await signIn(page, "e2e-admin", process.env.ADMIN_INITIAL_PASSWORD!);
-  await page.goto(baseUrl() + "/projects");
+  await page.goto(baseUrl() + "/projects?filtered=1");
 
   const trigger = page.getByRole("button", { name: "Actions for OFV-0001" });
   const menu = page.locator("[popover]:popover-open");

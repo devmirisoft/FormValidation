@@ -1,8 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { Badge } from "@/src/components/ui/Badge";
@@ -18,25 +15,18 @@ export function CustomerDetails({
   customerId,
   canChange,
   onChange,
+  onNew,
   error,
 }: {
   options: CustomerOption[];
   customerId: string;
   canChange: boolean;
   onChange: (id: string) => void;
+  /** Opens the new customer pop-up; left out for users who can't create customers. */
+  onNew?: () => void;
   error?: string;
 }) {
   const selected = options.find((o) => o.id === customerId) ?? null;
-
-  // "New customer" opens in its own tab, so this request keeps its answers. Coming back reloads the customer list.
-  const router = useRouter();
-  const [creating, setCreating] = useState(false);
-  useEffect(() => {
-    if (!creating) return;
-    const reload = () => router.refresh();
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [creating, router]);
 
   return (
     <>
@@ -52,13 +42,12 @@ export function CustomerDetails({
             noOptions="No active customers are available to select."
             noMatches="No matching customers."
             required
-            action={
-              <Link href="/customers/new" target="_blank" onClick={() => setCreating(true)} className={menuItem}>
+            action={onNew && (
+              <button type="button" onClick={onNew} className={menuItem}>
                 <Plus {...iconProps} />
                 New customer
-                <span className="sr-only">(opens in a new tab)</span>
-              </Link>
-            }
+              </button>
+            )}
           />
         </FieldRow>
       ) : (

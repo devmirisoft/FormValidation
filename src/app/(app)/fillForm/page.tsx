@@ -3,6 +3,7 @@ import { PageTransition } from "@/src/components/ui/PageTransition";
 import { getCurrentUser } from "@/src/lib/auth";
 import { can } from "@/src/lib/permissions";
 import { PageLoading } from "@/src/modules/customers/components/Loading";
+import { newCustomerForm } from "@/src/modules/customers/queries";
 import { RequestForm } from "@/src/modules/request-form/components/RequestForm";
 import { listCustomerOptions, listMembraneOptions } from "@/src/modules/request-form/queries";
 import { draftSchema } from "@/src/modules/request-form/schema";
@@ -15,7 +16,7 @@ async function NewRequest() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?callbackUrl=/fillForm");
   if (!can(user, "requestForm", "create")) notFound();
-  const [customers, membraneOptions] = await Promise.all([listCustomerOptions(user), listMembraneOptions()]);
+  const [customers, membraneOptions, newCustomer] = await Promise.all([listCustomerOptions(user), listMembraneOptions(), newCustomerForm(user)]);
   const initial = draftSchema.parse({ product: { components: [{}] }, signatories: [{}] });
 
   return (
@@ -24,6 +25,7 @@ async function NewRequest() {
       customers={customers}
       customerId={user.role === "CUSTOMER" ? (customers[0]?.id ?? "") : ""}
       canChangeCustomer={user.role !== "CUSTOMER"}
+      newCustomer={newCustomer}
       membraneOptions={membraneOptions}
     />
   );

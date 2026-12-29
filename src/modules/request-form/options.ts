@@ -2,9 +2,11 @@
 import type { ProjectStage, RequestStatus } from "@/src/generated/prisma/enums";
 import { STAGE_LABELS as OPEN_STAGE_LABELS } from "@/src/modules/dashboard/admin/types";
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 6;
 /** Server-enforced upload limit for attachments (shown as "100 MB"). */
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+/** Signature images are embedded in the public signing page, so they stay small. */
+export const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
 export const MAX_SIGNATORIES = 3;
 export const MAX_COMPONENTS = 100;
 
@@ -84,9 +86,133 @@ export const CYCLE_OPTIONS = ["1", "5", "10", "25", "OTHER"] as const;
 export type CycleOption = (typeof CYCLE_OPTIONS)[number];
 export const CYCLE_LABELS: Record<CycleOption, string> = { "1": "1", "5": "5", "10": "10", "25": "25", OTHER: "Other" };
 
-// TODO: Replace with approved Omsons units list
-export const UNITS = ["mg/mL", "µg/mL", "g/L", "mg/L", "% w/v", "% v/v", "% w/w", "mM", "M", "IU/mL", "ppm", "mOsm/kg", "cP"] as const;
-export type Unit = (typeof UNITS)[number];
+/** [unit as stored and printed, what it measures]. Never remove one: saved requests that use it would stop opening. */
+const UNIT_LIST = [
+  ["kg", "kilogram"],
+  ["g", "gram"],
+  ["mg", "milligram"],
+  ["µg", "microgram"],
+  ["ng", "nanogram"],
+  ["pg", "picogram"],
+  ["kL", "kilolitre"],
+  ["L", "litre"],
+  ["mL", "millilitre"],
+  ["µL", "microlitre"],
+  ["m", "metre"],
+  ["cm", "centimetre"],
+  ["mm", "millimetre"],
+  ["µm", "micrometre"],
+  ["nm", "nanometre"],
+  ["cm²", "square centimetre"],
+  ["m²", "square metre"],
+  ["m²/g", "specific surface area"],
+  ["mesh", "sieve size"],
+  ["%", "percent"],
+  ["% w/w", "weight by weight"],
+  ["% w/v", "weight by volume"],
+  ["% v/v", "volume by volume"],
+  ["% area", "chromatography peak area"],
+  ["% RH", "relative humidity"],
+  ["% T", "transmittance"],
+  ["ppm", "parts per million"],
+  ["ppb", "parts per billion"],
+  ["M", "molarity"],
+  ["mM", "millimolar"],
+  ["µM", "micromolar"],
+  ["N", "normality"],
+  ["mmol", "millimole"],
+  ["mEq", "milliequivalent"],
+  ["mg/mL", ""],
+  ["mg/5 mL", ""],
+  ["µg/mL", ""],
+  ["ng/mL", ""],
+  ["g/L", ""],
+  ["mg/L", ""],
+  ["µg/L", ""],
+  ["mg/g", ""],
+  ["µg/g", ""],
+  ["µg/day", ""],
+  ["ng/day", ""],
+  ["µg/cm²", ""],
+  ["mg/filter", ""],
+  ["mg/tablet", ""],
+  ["mg/kg", ""],
+  ["mg/m²", ""],
+  ["mcg/hr", ""],
+  ["IU", "international unit"],
+  ["IU/mL", ""],
+  ["USP unit", ""],
+  ["mg KOH/g", "acid, saponification, hydroxyl value"],
+  ["g I₂/100 g", "iodine value"],
+  ["mEq O₂/kg", "peroxide value"],
+  ["mg H₂O/mL", "Karl Fischer factor"],
+  ["mOsm/kg", "osmolality"],
+  ["mOsm/L", "osmolarity"],
+  ["g/mL", "density"],
+  ["cP", "viscosity"],
+  ["mPa·s", "viscosity"],
+  ["µS/cm", "conductivity"],
+  ["MΩ·cm", "resistivity"],
+  ["NTU", "turbidity"],
+  ["°", "degree, optical rotation"],
+  ["AU", "absorbance"],
+  ["mAU", "milli-absorbance"],
+  ["mAU·s", "peak area"],
+  ["cm⁻¹", "wavenumber"],
+  ["m/z", "mass-to-charge ratio"],
+  ["CFU/mL", ""],
+  ["CFU/g", ""],
+  ["CFU/m³", ""],
+  ["CFU/plate", ""],
+  ["CFU/cm²", ""],
+  ["EU/mL", "endotoxin"],
+  ["EU/mg", "endotoxin"],
+  ["LRV", "log reduction value"],
+  ["psi", ""],
+  ["bar", ""],
+  ["mbar", ""],
+  ["Pa", ""],
+  ["kPa", ""],
+  ["mm WC", "millimetres water column"],
+  ["mL/min", ""],
+  ["L/min", ""],
+  ["L/hr", ""],
+  ["L/m²", "throughput"],
+  ["L/m²/hr", "flux (LMH)"],
+  ["m³/hr", ""],
+  ["CFM", "cubic feet per minute"],
+  ["ACPH", "air changes per hour"],
+  ["m/s", ""],
+  ["ft/min", ""],
+  ["particles/m³", ""],
+  ["°C", ""],
+  ["sec", ""],
+  ["min", ""],
+  ["hr", ""],
+  ["rpm", ""],
+  ["N (newton)", "hardness"],
+  ["kp", "hardness"],
+  ["kgf", "hardness"],
+  ["kN", "compression force"],
+  ["kW", ""],
+  ["Hz", ""],
+  ["tablets/hr", ""],
+  ["vials/min", ""],
+  ["No unit", "pH, refractive index, specific gravity, resolution, tailing factor"],
+  ["q.s. to 1 liter", "as much as needed"],
+  ["q.s. to 1 mL", "as much as needed"],
+] as const;
+export type Unit = (typeof UNIT_LIST)[number][0];
+export const UNITS = UNIT_LIST.map(([unit]) => unit) as [Unit, ...Unit[]];
+/** For the searchable dropdown: "mcg/mL" finds µg/mL, "mPas" finds mPa·s. */
+export const UNIT_OPTIONS = UNIT_LIST.map(([unit, hint]) => ({
+  value: unit,
+  label: unit,
+  hint,
+  keywords: `${unit.replace("µ", "mc")} ${unit.replace("·", "")}`,
+}));
+/** q.s. = "as much as needed" to reach the volume, so the component has no value of its own. */
+export const isQsUnit = (unit: Unit | null) => unit === "q.s. to 1 liter" || unit === "q.s. to 1 mL";
 
 export const GAS_TYPES = ["AIR", "NITROGEN"] as const;
 export type GasType = (typeof GAS_TYPES)[number];
@@ -105,8 +231,10 @@ export type FiltrationParam = (typeof FILTRATION_PARAMS)[number]["key"];
 export const UPLOAD_KINDS = {
   manufacturing: { mimes: ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], accept: ".pdf,.doc,.docx", label: "PDF, DOC or DOCX" },
   disposition: { mimes: ["application/pdf"], accept: ".pdf,application/pdf", label: "PDF" },
+  signature: { mimes: ["image/png", "image/jpeg"], accept: ".png,.jpg,.jpeg", label: "PNG or JPG" },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
+export const maxUploadBytes = (kind: UploadKind) => (kind === "signature" ? MAX_SIGNATURE_BYTES : MAX_UPLOAD_BYTES);
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
   DRAFT: "Draft",

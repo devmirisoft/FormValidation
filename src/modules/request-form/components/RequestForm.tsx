@@ -1,11 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { CircleCheck, Download, LoaderCircle, Printer, Save, Send } from "lucide-react";
 import { Button } from "@/src/components/ui/Button";
+import { Dialog } from "@/src/components/ui/Dialog";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { iconProps, sectionHeading, textLink } from "@/src/components/ui/styles";
+import { CustomerForm } from "@/src/modules/customers/components/CustomerForm";
+import type { NewCustomerForm } from "@/src/modules/customers/queries";
 import { formatDate, formatDateTime } from "@/src/modules/dashboard/admin/types";
 import { addCustomOption, saveDraft, submitRequest, uploadRequestFile } from "../actions";
 import { FILTRATION_PARAMS, SECTIONS, sectionAnchor, type SectionKey } from "../options";
@@ -33,7 +36,9 @@ export function RequestForm({
   customers,
   customerId: initialCustomerId,
   canChangeCustomer,
+  newCustomer = null,
   membraneOptions,
+  signatureUrls = {},
 }: {
   project?: { id: string; number: string; createdAt: string; revisionId: string; revisionNo: number; savedAt: string };
   initial: RequestDraft;
@@ -41,7 +46,11 @@ export function RequestForm({
   customers: CustomerOption[];
   customerId: string;
   canChangeCustomer: boolean;
+  /** For the "New customer" pop-up; null hides the option. */
+  newCustomer?: NewCustomerForm | null;
   membraneOptions: string[];
+  /** Image URLs of signatures already on the draft, by file id. */
+  signatureUrls?: Record<string, string>;
 }) {
   const router = useRouter();
   // Stream the document immediately, then enable controls when React can retain their edits.
@@ -67,6 +76,9 @@ export function RequestForm({
   const [saving, startSaving] = useTransition();
   const [submitting, startSubmitting] = useTransition();
   const now = useNow();
+  // New customer pop-up. Escape and the close button keep what was typed for next time; Cancel discards it.
+  const [addingCustomer, setAddingCustomer] = useState(false);
+  const [customerStarted, setCustomerStarted] = useState(false);
 
   const customer = customers.find((c) => c.id === customerId) ?? null;
   const check = useMemo(() => {
@@ -92,6 +104,16 @@ export function RequestForm({
   useEffect(() => {
     latest.current = { v, customerId, version, dirty, errors };
   });
+
+  const chooseCustomer = (id: string) => {
+    setCustomerId(id);
+    setV((prev) => ({ ...prev, signatories: prev.signatories.map((s) => s.contactId ? { name: null, designation: null, email: null, contactId: null, signature: null } : s) }));
+    touch();
+  };
+  const discardNewCustomer = () => {
+    setAddingCustomer(false);
+    setCustomerStarted(false);
+  };
 
   const target = useCallback(() => {
     if (project) return { projectId: project.id, revisionId: project.revisionId, savedAt: savedAtRef.current };
@@ -294,11 +316,11 @@ export function RequestForm({
               customerId={customerId}
               canChange={canChangeCustomer}
               error={errors.customer}
-              onChange={(id) => {
-                setCustomerId(id);
-                setV((prev) => ({ ...prev, signatories: prev.signatories.map((s) => s.contactId ? { name: null, designation: null, email: null, contactId: null } : s) }));
-                touch();
-              }}
+              onChange={chooseCustomer}
+              onNew={newCustomer ? () => {
+                setCustomerStarted(true);
+                setAddingCustomer(true);
+              } : undefined}
             />
           </Section>
           <Section id="studies">
@@ -326,12 +348,15 @@ export function RequestForm({
           <Section id="signatories">
             <Signatories
               value={v.signatories}
-              onChange={(signatories) => {
-                setV((prev) => ({ ...prev, signatories }));
+              onChange={(change) => {
+                setV((prev) => ({ ...prev, signatories: change(prev.signatories) }));
                 touch();
               }}
               errors={errors}
               contacts={customer?.contacts ?? []}
+              upload={upload}
+              uploading={!!uploading}
+              signatureUrls={signatureUrls}
             />
           </Section>
           </fieldset>
@@ -357,6 +382,33 @@ export function RequestForm({
           </div>
         </div>
       </form>
+      {newCustomer && (
+        // Outside the request's <form>: forms can't be nested.
+        <Dialog
+          open={addingCustomer}
+          onClose={() => {
+            setAddingCustomer(false);
+            document.getElementById("customer")?.focus(); // the menu it was opened from is gone
+          }}
+          title="New customer"
+          description={newCustomer.canSetCode ? undefined : "The customer code is assigned when you save."} // admins get this as a hint on the code field
+        >
+          {customerStarted && (
+            <CustomerForm
+              {...newCustomer}
+              popup={{
+                onCancel: discardNewCustomer,
+                // One transition: the pop-up closes when the reloaded list has the new customer to show.
+                onCreated: (id) => startTransition(() => {
+                  router.refresh();
+                  chooseCustomer(id);
+                  discardNewCustomer();
+                }),
+              }}
+            />
+          )}
+        </Dialog>
+      )}
     </div>
   );
 }

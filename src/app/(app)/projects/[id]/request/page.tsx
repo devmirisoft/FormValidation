@@ -116,6 +116,7 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
           customer={data.customer ?? toSnapshot(project.customer)}
           signatories={rev.signatories.length ? rev.signatories : null}
           fileHref={(fileId) => signedUrl(fileId)}
+          signatureSrc={(fileId) => signedUrl(fileId)}
           signatoryAction={canResend ? (s) => <ResendLinkButton signatoryId={s.id} name={s.name} /> : undefined}
         />
       </div>

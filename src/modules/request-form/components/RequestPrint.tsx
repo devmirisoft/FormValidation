@@ -19,10 +19,12 @@ import {
   STUDY_LABELS,
   formatPrintDate,
   formatTime24,
+  isQsUnit,
   revisionLabel,
 } from "../options";
 import type { CustomerSnapshot, RequestDraft } from "../schema";
 import { paramValue, type SignatoryRecord } from "./RequestView";
+import { SignatureImage } from "./SignatureImage";
 
 /**
  * The request as a printed A4 document, in File B order with ticked boxes. Also the source of the PDF
@@ -36,6 +38,7 @@ export function RequestPrint({
   data,
   customer,
   signatories,
+  signatureSrc,
   membraneOptions,
 }: {
   number: string;
@@ -45,6 +48,8 @@ export function RequestPrint({
   data: RequestDraft;
   customer: CustomerSnapshot;
   signatories: SignatoryRecord[] | null;
+  /** Image URL for an uploaded signature. */
+  signatureSrc: (id: string) => string | undefined;
   membraneOptions: string[];
 }) {
   const { studies: s, filter: f, product: p, filtration: t, disposition: d } = data;
@@ -206,7 +211,7 @@ export function RequestPrint({
                 <tr key={i} className="break-inside-avoid-page">
                   <td className="w-14 border border-slate-400 px-2 py-1 tabular-nums">{i + 1}</td>
                   <td className="border border-slate-400 px-2 py-1">{c.name}</td>
-                  <td className="w-24 border border-slate-400 px-2 py-1 text-right tabular-nums">{c.value}</td>
+                  <td className="w-24 border border-slate-400 px-2 py-1 text-right tabular-nums">{isQsUnit(c.unit) ? "—" : c.value}</td>
                   <td className="w-28 border border-slate-400 px-2 py-1">{c.unit}</td>
                 </tr>
               ))}
@@ -272,11 +277,15 @@ export function RequestPrint({
               </tr>
             </thead>
             <tbody>
-              {people.map((x) => (
-                <tr key={x.id} className="align-top">
+              {people.map((x, i) => {
+                const image = data.signatories[i]?.signature;
+                const src = image && signatureSrc(image.id);
+                return (
+                <tr key={x.id} className="break-inside-avoid-page align-top">
                   <td className="border border-slate-400 px-2 py-2">{x.name}</td>
                   <td className="border border-slate-400 px-2 py-2">{x.designation}</td>
                   <td className="border border-slate-400 px-2 py-2 tabular-nums">
+                    {src && <SignatureImage src={src} name={x.name} />}
                     {x.otpVerifiedAt ? (
                       <>
                         Signed {formatPrintDate(x.otpVerifiedAt)} {formatTime24(x.otpVerifiedAt)}
@@ -287,7 +296,8 @@ export function RequestPrint({
                     )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </Part>

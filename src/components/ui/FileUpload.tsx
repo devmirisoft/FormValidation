@@ -17,6 +17,7 @@ const formatSize = (n: number) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toF
 export function FileUpload({
   id,
   label,
+  hideLabel = false,
   file,
   accept,
   typeLabel,
@@ -27,6 +28,8 @@ export function FileUpload({
 }: {
   id: string;
   label: string;
+  /** Where a column header already names the field; screen readers still get the label. */
+  hideLabel?: boolean;
   file: UploadedRef | null;
   /** <input accept>, e.g. ".pdf". */
   accept: string;
@@ -62,7 +65,7 @@ export function FileUpload({
 
   return (
     <div>
-      <p className="mb-1.5 block text-sm font-medium text-slate-700">{label}</p>
+      <p className={hideLabel ? "sr-only" : "mb-1.5 block text-sm font-medium text-slate-700"}>{label}</p>
       <input
         ref={ref}
         id={id}

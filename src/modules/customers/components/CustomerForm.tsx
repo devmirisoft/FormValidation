@@ -38,13 +38,16 @@ export function CustomerForm({
   initial,
   staff,
   canSetCode,
-  cancelHref,
+  cancelHref = "/customers",
+  popup,
 }: {
   initial: CustomerFormValues;
   staff: StaffOption[];
   /** ADMIN only: may override the generated OMC code. */
   canSetCode: boolean;
-  cancelHref: string;
+  cancelHref?: string;
+  /** Inside a Dialog: Cancel and a successful create call these instead of changing page. */
+  popup?: { onCancel: () => void; onCreated: (id: string) => void };
 }) {
   const [v, setV] = useState(initial);
   const [removed, setRemoved] = useState<ContactRow[]>([]);
@@ -69,8 +72,9 @@ export function CustomerForm({
         })),
         confirmWarnings,
       };
-      const res = v.id ? await updateCustomer(payload) : await createCustomer(payload);
-      // Success redirects to the customer, so only failures come back.
+      const res = v.id ? await updateCustomer(payload) : await createCustomer(payload, !popup);
+      // Success redirects to the customer, except in a pop-up.
+      if (res?.ok && res.id) popup?.onCreated(res.id);
       if (res && !res.ok) {
         setResult(res);
         if (res.fieldErrors) document.getElementById(Object.keys(res.fieldErrors)[0] ?? "")?.focus();
@@ -224,7 +228,7 @@ export function CustomerForm({
         </FieldRow>
       </Section>
 
-      <div className="sticky bottom-0 z-10 mt-10 -mx-4 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6">
+      <div className={`sticky bottom-0 z-10 mt-10 border-t border-slate-200 bg-white py-3 ${popup ? "-mx-6 px-6" : "-mx-4 px-4 sm:-mx-6 sm:px-6"}`}>
         {result?.warnings?.length ? (
           <div className="mb-3 space-y-1">
             {result.warnings.map((w) => (
@@ -236,7 +240,7 @@ export function CustomerForm({
           result?.error && <div className="mb-3"><InlineMessage tone="danger">{result.error}</InlineMessage></div>
         )}
         <div className="flex justify-end gap-2">
-          <Link href={cancelHref} className={buttonClass("secondary")}>Cancel</Link>
+          {popup ? <Button onClick={popup.onCancel}>Cancel</Button> : <Link href={cancelHref} className={buttonClass("secondary")}>Cancel</Link>}
           <Button type="submit" variant="primary" pending={pending} icon={<Save {...iconProps} />}>
             {result?.warnings?.length ? "Save anyway" : v.id ? "Save changes" : "Create customer"}
           </Button>

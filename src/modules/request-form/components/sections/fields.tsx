@@ -57,8 +57,9 @@ export function NumberField({ value, onChange, min, max, step = "any", ...c }: C
   );
 }
 
-export function NumberInput({ id, error, hint, required, value, onChange, min, max, step = "any", label }: {
+export function NumberInput({ id, error, hint, required, value, onChange, min, max, step = "any", label, disabled }: {
   id: string;
+  disabled?: boolean;
   error?: string;
   hint?: string;
   required?: boolean;
@@ -81,8 +82,9 @@ export function NumberInput({ id, error, hint, required, value, onChange, min, m
       min={min}
       max={max}
       step={step}
+      disabled={disabled}
       onChange={(e) => onChange(Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)}
-      className={`${input} tabular-nums`}
+      className={`${input} tabular-nums disabled:cursor-not-allowed disabled:bg-slate-50 disabled:hover:border-slate-300`}
     />
   );
 }

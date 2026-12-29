@@ -68,8 +68,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: ReactN
           navOpen ? "" : "invisible -translate-x-full"
         } ${collapsed ? "lg:w-18" : ""}`}
       >
-        <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-slate-200 px-5.5">
-          <Image src="/omsons-logo.png" alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-full" />
+        <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-slate-200 px-3">
+          <Image src="/omsons-logo.png" alt="" width={47} height={28} className="h-7 w-auto shrink-0" />
           <span className={`text-sm font-semibold text-slate-900 ${fold}`}>Filter Validation</span>
           <button
             type="button"

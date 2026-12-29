@@ -18,6 +18,7 @@ import {
 } from "../options";
 import type { CustomerSnapshot, FileRef, RequestDraft } from "../schema";
 import { Section } from "./SectionNav";
+import { SignatureImage } from "./SignatureImage";
 import { CustomerFacts } from "./sections/CustomerDetails";
 
 export type SignatoryRecord = { id: string; name: string; designation: string; email: string; otpVerifiedAt: Date | null };
@@ -61,6 +62,7 @@ export function RequestView({
   customer,
   signatories,
   fileHref,
+  signatureSrc,
   signatoryAction,
 }: {
   data: RequestDraft;
@@ -69,6 +71,8 @@ export function RequestView({
   signatories: SignatoryRecord[] | null;
   /** Link for an attachment, or null where files can't be opened (public signing page). */
   fileHref?: (id: string) => string | null;
+  /** Image URL for an uploaded signature. */
+  signatureSrc: (id: string) => string | undefined;
   signatoryAction?: (s: SignatoryRecord) => ReactNode;
 }) {
   const { studies, filter: f, product: p, filtration: t, disposition: d } = data;
@@ -152,7 +156,10 @@ export function RequestView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(signatories ?? data.signatories.map((s, i) => ({ id: String(i), name: s.name ?? "—", designation: s.designation ?? "—", email: s.email ?? "", otpVerifiedAt: null }))).map((s) => (
+              {(signatories ?? data.signatories.map((s, i) => ({ id: String(i), name: s.name ?? "—", designation: s.designation ?? "—", email: s.email ?? "", otpVerifiedAt: null }))).map((s, i) => {
+                const image = data.signatories[i]?.signature; // same order as the Signatory rows made from it
+                const src = image && signatureSrc(image.id);
+                return (
                 <tr key={s.id} className="align-top">
                   <th scope="row" className="px-4 py-3 text-left font-normal text-slate-900">
                     {s.name}
@@ -160,6 +167,7 @@ export function RequestView({
                   </th>
                   <td className="px-4 py-3 text-slate-700">{s.designation}</td>
                   <td className="px-4 py-3 text-slate-700">
+                    {src && <div className="mb-2"><SignatureImage src={src} name={s.name} /></div>}
                     {!signatories ? (
                       <span className="text-slate-500">Signs by email after submission</span>
                     ) : s.otpVerifiedAt ? (
@@ -178,7 +186,8 @@ export function RequestView({
                     )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -1,7 +1,8 @@
 // Run: npx tsx --test tests/request-form.schema.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PORE_SIZES, isRecommendedPoreSize, type Study } from "../src/modules/request-form/options";
+import { searchOptions } from "../src/components/ui/TypeableSelect";
+import { PORE_SIZES, UNITS, UNIT_OPTIONS, isRecommendedPoreSize, type Study } from "../src/modules/request-form/options";
 import { draftSchema, issuesToErrors, readDraft, sectionOf, submitSchema } from "../src/modules/request-form/schema";
 
 const valid = {
@@ -82,6 +83,15 @@ test("a completed component needs a numeric value", () => {
   assert.equal(submitSchema.safeParse(patch("product", { components: [{ ...components[0], value: 0 }] })).success, true);
 });
 
+test("q.s. units need no value, and any value sent with one is cleared", () => {
+  for (const unit of ["q.s. to 1 liter", "q.s. to 1 mL"]) {
+    for (const value of [null, 5]) {
+      const r = submitSchema.parse(patch("product", { components: [{ name: "Water for injection", value, unit }] }));
+      assert.equal(r.product.components[0].value, null);
+    }
+  }
+});
+
 test("a complete form passes and hidden fields are cleared", () => {
   const r = submitSchema.parse(valid);
   assert.equal(r.filter.gammaDoseKGy, null, "gamma dose cleared for autoclave");
@@ -145,4 +155,34 @@ test("filtration max can't be below min; disposition and signatories are require
   const dup = { name: "A", designation: "B", email: "kiran@example.test" };
   assert.match(errorsFor({ ...valid, signatories: [...valid.signatories, dup] })["signatories.1.email"], /already/);
   assert.equal(draftSchema.safeParse({ signatories: [dup, dup, dup, dup] }).success, false, "at most 3");
+});
+
+test("a signature image is optional and kept in the submitted snapshot", () => {
+  assert.equal(submitSchema.parse(valid).signatories[0].signature, null, "requests from before uploads still read");
+  const signature = { id: "f1", name: "kiran.png", size: 1200 };
+  const signatories = [{ ...valid.signatories[0], signature }];
+  assert.deepEqual(submitSchema.parse({ ...valid, signatories }).signatories[0].signature, signature);
+});
+
+test("every unit submits, including the ones older requests use", () => {
+  assert.equal(new Set(UNITS).size, UNITS.length, "no duplicates");
+  for (const unit of UNITS) {
+    const components = [{ ...valid.product.components[0], unit }];
+    assert.equal(submitSchema.parse(patch("product", { components })).product.components[0].unit, unit);
+  }
+  const before = ["mg/mL", "µg/mL", "g/L", "mg/L", "% w/v", "% v/v", "% w/w", "mM", "M", "IU/mL", "ppm", "mOsm/kg", "cP", "q.s. to 1 liter", "q.s. to 1 mL"];
+  for (const unit of before) assert.ok((UNITS as string[]).includes(unit), unit);
+});
+
+test("units are found by name or plain typing, exact ones first", () => {
+  const find = (q: string) => searchOptions(UNIT_OPTIONS, q).map((o) => o.value);
+  assert.equal(find("").length, UNITS.length);
+  assert.equal(find("mcg")[0], "mcg/hr");
+  assert.ok(find("mcg").includes("µg"));
+  assert.deepEqual(find("mcg/ml"), ["µg/mL"]);
+  assert.deepEqual(find("cm-1"), ["cm⁻¹"]);
+  assert.deepEqual(find("mPas"), ["mPa·s"]);
+  assert.equal(find("n")[0], "N");
+  assert.deepEqual(find("g").slice(0, 1), ["g"]);
+  assert.deepEqual(find("hardness"), ["N (newton)", "kp", "kgf"]);
 });

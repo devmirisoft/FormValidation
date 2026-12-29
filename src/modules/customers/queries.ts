@@ -2,6 +2,7 @@ import type { Prisma } from "@/src/generated/prisma/client";
 import { db } from "@/src/lib/db";
 import { can, canSeeMoney } from "@/src/lib/permissions";
 import { customerScopeWhere, getVisibleStaffIds, type ScopeUser } from "@/src/lib/scope";
+import type { CustomerFormValues } from "./components/CustomerForm";
 import { CUSTOMER_TYPES, PAYMENT_TERMS } from "./options";
 import { CUSTOMER_CHANGE_ENTITIES } from "./schema";
 
@@ -170,6 +171,34 @@ export async function listAssignableStaff(user: ScopeUser) {
     select: { id: true, name: true, staffLevel: true },
   });
 }
+
+/** Everything an empty CustomerForm needs, or null if `user` can't create customers. */
+export async function newCustomerForm(user: ScopeUser) {
+  if (!can(user, "customerMaster", "create")) return null;
+  const staff = await listAssignableStaff(user);
+  const initial: CustomerFormValues = {
+    customerCode: "",
+    name: "",
+    type: "DOMESTIC",
+    gstin: "",
+    pan: "",
+    addressLine1: "",
+    addressLine2: "",
+    city: "",
+    state: "",
+    country: "India",
+    postalCode: "",
+    paymentTerms: "CREDIT",
+    creditLimit: "",
+    creditDays: "",
+    remarks: "",
+    // Staff usually create customers for themselves.
+    assignedStaffId: staff.some((s) => s.id === user.id) ? user.id : "",
+    contacts: [{ key: "new-0", name: "", designation: "", designationOther: "", phone: "+91 ", email: "", isDecisionMaker: true }],
+  };
+  return { initial, staff, canSetCode: user.role === "ADMIN" };
+}
+export type NewCustomerForm = NonNullable<Awaited<ReturnType<typeof newCustomerForm>>>;
 
 /** Staff for the list filter: everyone whose customers `user` can see, active or not. */
 export async function listFilterStaff(user: ScopeUser) {

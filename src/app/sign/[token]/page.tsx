@@ -8,7 +8,7 @@ import { Loading } from "@/src/modules/customers/components/Loading";
 import { RequestView, signedText } from "@/src/modules/request-form/components/RequestView";
 import { revisionLabel } from "@/src/modules/request-form/options";
 import { readDraft } from "@/src/modules/request-form/schema";
-import { checkSignToken } from "@/src/modules/request-form/signing";
+import { checkSignToken, embedSignatures } from "@/src/modules/request-form/signing";
 import { SignForm } from "./SignForm";
 
 export const metadata = { title: "Sign request · Omsons Filter Validation", robots: { index: false }, referrer: "no-referrer" };
@@ -17,7 +17,7 @@ export default function Page(props: PageProps<"/sign/[token]">) {
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="flex h-14 items-center gap-2.5 border-b border-slate-200 bg-white px-4 sm:px-6">
-        <Image src="/omsons-logo.png" alt="" width={28} height={28} className="h-7 w-7 rounded-full" />
+        <Image src="/omsons-logo.png" alt="" width={47} height={28} className="h-7 w-auto shrink-0" />
         <span className="text-sm font-semibold text-slate-900">Omsons Filter Validation</span>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
@@ -58,6 +58,7 @@ async function Sign({ params }: { params: PageProps<"/sign/[token]">["params"] }
   const rev = s.requestRevision;
   const project = rev.requestForm.project;
   const data = readDraft(rev.data);
+  const signatures = await embedSignatures(rev.requestForm.id, data);
 
   return (
     <>
@@ -85,7 +86,7 @@ async function Sign({ params }: { params: PageProps<"/sign/[token]">["params"] }
       </section>
 
       <p className="mb-6 text-sm text-slate-500">Read the request below before you sign. Attachments are listed by name.</p>
-      {data.customer && <RequestView data={data} customer={data.customer} signatories={rev.signatories} />}
+      {data.customer && <RequestView data={data} customer={data.customer} signatories={rev.signatories} signatureSrc={(id) => signatures.get(id)} />}
     </>
   );
 }

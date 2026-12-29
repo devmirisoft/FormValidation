@@ -166,7 +166,8 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
     customer: str(sp.customer ?? sp.customer), // accept saved filters from before the rename
     product: str(sp.product),
     filterType: pick(sp.filterType, FILTER_TYPES),
-    status: pick(sp.status, REQUEST_STATUSES),
+    // Opening the page fresh (no query string) shows what's pending; any other link shows exactly what it asks for.
+    status: Object.keys(sp).length === 0 ? "REVISION_PENDING_APPROVAL" : pick(sp.status, REQUEST_STATUSES),
     stage: pick(sp.stage, PROJECT_STAGES),
     sort,
     dir: sort ? pick(sp.dir, ["asc", "desc"] as const) || "asc" : "",

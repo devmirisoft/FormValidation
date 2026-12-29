@@ -86,7 +86,7 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
         )}
       </div>
 
-      <FiltersProvider basePath="/projects" values={Object.fromEntries(FILTER_KEYS.map((k) => [k, filters[k]]))} keep={{ sort: filters.sort, dir: filters.dir }}>
+      <FiltersProvider basePath="/projects" values={Object.fromEntries(FILTER_KEYS.map((k) => [k, filters[k]]))} keep={{ sort: filters.sort, dir: filters.dir, filtered: "1" }}>
         <DataTable
           caption="Validation requests"
           toolbar={
@@ -159,7 +159,8 @@ function RequestRowActions({ row, canEdit }: { row: RequestRow; canEdit: boolean
 
 function query(f: ProjectFilters, change: Partial<Pick<ProjectFilters, "sort" | "dir" | "page">>) {
   const next = { ...f, page: 1, ...change };
-  const p = new URLSearchParams();
+  // Marks the URL as chosen by the user, so "all statuses" doesn't fall back to the default (parseFilters).
+  const p = new URLSearchParams({ filtered: "1" });
   for (const k of [...FILTER_KEYS, "sort", "dir"] as const) if (next[k]) p.set(k, String(next[k]));
   if (next.page > 1) p.set("page", String(next.page));
   return p.toString();

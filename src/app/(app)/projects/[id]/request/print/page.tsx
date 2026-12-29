@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
 import { buttonClass } from "@/src/components/ui/Button";
 import { card, iconProps, textLink } from "@/src/components/ui/styles";
+import { signedUrl } from "@/src/lib/storage";
 import { Loading } from "@/src/modules/customers/components/Loading";
 import { PrintButton } from "@/src/modules/request-form/components/RequestActions";
 import { RequestPrint } from "@/src/modules/request-form/components/RequestPrint";
@@ -60,6 +61,7 @@ async function Print({ params, searchParams }: Pick<PageProps<"/projects/[id]/re
             data={data}
             customer={data.customer ?? toSnapshot(project.customer)}
             signatories={rev.signatories.length ? rev.signatories : null}
+            signatureSrc={(fileId) => signedUrl(fileId)}
             membraneOptions={[...MEMBRANE_TYPES]}
           />
         </div>

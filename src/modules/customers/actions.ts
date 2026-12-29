@@ -40,7 +40,7 @@ import {
 } from "./schema";
 
 export type ActionResult =
-  | { ok: true; message?: string }
+  | { ok: true; message?: string; /** The new customer, from createCustomer with `open: false`. */ id?: string }
   | { ok: false; error?: string; fieldErrors?: Record<string, string>; warnings?: string[] };
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
@@ -282,7 +282,8 @@ const refresh = (customerId?: string) => {
 
 // ─── Customer ────────────────────────────────────────────────────────────────
 
-export async function createCustomer(raw: unknown): Promise<ActionResult> {
+/** Opens the new customer's page, or with `open: false` (the request form's pop-up) returns its id instead. */
+export async function createCustomer(raw: unknown, open = true): Promise<ActionResult> {
   const { user, ctx } = await session();
   if (!can(user, "customerMaster", "create")) return fail("You don't have permission to create customers.");
   const parsed = customerCreateSchema.safeParse(raw);
@@ -312,6 +313,7 @@ export async function createCustomer(raw: unknown): Promise<ActionResult> {
   });
   if (!result.ok) return result;
   refresh(id);
+  if (!open) return { ok: true, id };
   redirect(`/customers/${id}`);
 }
 

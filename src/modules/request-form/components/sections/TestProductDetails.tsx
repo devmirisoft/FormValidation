@@ -6,14 +6,18 @@ import { Button } from "@/src/components/ui/Button";
 import { FileUpload, type UploadedRef } from "@/src/components/ui/FileUpload";
 import { InlineMessage } from "@/src/components/ui/InlineMessage";
 import { Reveal } from "@/src/components/ui/Reveal";
+import { TypeableSelect } from "@/src/components/ui/TypeableSelect";
 import { focusRing, iconProps, input, label as labelClass, tableHeadCell } from "@/src/components/ui/styles";
-import { MAX_COMPONENTS, MAX_UPLOAD_BYTES, UNITS, UPLOAD_KINDS, type Unit, type UploadKind } from "../../options";
+import { MAX_COMPONENTS, MAX_UPLOAD_BYTES, UNIT_OPTIONS, UPLOAD_KINDS, isQsUnit, type Unit, type UploadKind } from "../../options";
 import { fieldId, type ComponentRow } from "../../schema";
 import { NumberField, NumberInput, TextArea, TextField, type SectionProps } from "./fields";
 
 export type Upload = (kind: UploadKind, file: File) => Promise<{ ok: true; file: UploadedRef } | { ok: false; error?: string }>;
 
 const emptyRow = (): ComponentRow => ({ name: null, value: null, unit: null });
+/** A q.s. unit has no value, so choosing one clears it. */
+const withUnit = (r: ComponentRow, unit: Unit | null): ComponentRow => ({ ...r, unit, value: isQsUnit(unit) ? null : r.value });
+const unitSearch = { options: UNIT_OPTIONS, searchLabel: "Search units", noOptions: "No units are available.", noMatches: "No matching units." };
 const checkbox = `h-4 w-4 rounded border-slate-300 accent-brand-600 ${focusRing}`;
 
 /** Section 4. Components need units; tick rows and use "Set unit for selected" to fill many at once. */
@@ -32,7 +36,7 @@ export function TestProductDetails({ value, onChange, errors, upload }: SectionP
 
   const applyUnit = () => {
     if (!bulkUnit) return;
-    setRows(rows.map((r, i) => (selected.includes(i) ? { ...r, unit: bulkUnit } : r)));
+    setRows(rows.map((r, i) => (selected.includes(i) ? withUnit(r, bulkUnit) : r)));
     setBulkUnit("");
   };
 
@@ -45,7 +49,7 @@ export function TestProductDetails({ value, onChange, errors, upload }: SectionP
           Drug components<span className="ml-0.5 text-slate-400" aria-hidden>*</span>
         </legend>
         <div tabIndex={0} role="region" aria-label="Drug components table" className={`relative overflow-x-auto rounded-control border border-slate-200 bg-white ${focusRing}`}>
-          <table className="w-full min-w-[560px] text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-left">
               <tr>
                 <th scope="col" className="w-10 px-3 py-2.5">
@@ -61,7 +65,7 @@ export function TestProductDetails({ value, onChange, errors, upload }: SectionP
                 <th scope="col" className={`${tableHeadCell} w-14 px-2 text-right`}>Sr. No.</th>
                 <th scope="col" className={tableHeadCell}>Name of component</th>
                 <th scope="col" className={`${tableHeadCell} w-32`}>Value</th>
-                <th scope="col" className={`${tableHeadCell} w-40`}>
+                <th scope="col" className={`${tableHeadCell} w-48`}>
                   Units<span className="ml-0.5 text-slate-400" aria-hidden>*</span>
                 </th>
                 <th scope="col" className="w-12"><span className="sr-only">Action</span></th>
@@ -103,24 +107,21 @@ export function TestProductDetails({ value, onChange, errors, upload }: SectionP
                       )}
                     </td>
                     <td className="px-4 py-2">
-                      <NumberInput id={fieldId(p("value"))} label={`Component ${i + 1} value`} error={valueError} value={r.value} min={0} onChange={(v) => update(i, { value: v })} />
+                      <NumberInput id={fieldId(p("value"))} label={`Component ${i + 1} value`} error={valueError} value={r.value} min={0} disabled={isQsUnit(r.unit)} onChange={(v) => update(i, { value: v })} />
                       {valueError && <div className="mt-1.5"><InlineMessage id={`${fieldId(p("value"))}-error`} size="xs" tone="danger">{valueError}</InlineMessage></div>}
                     </td>
                     <td className="px-4 py-2">
-                      <select
+                      <TypeableSelect
+                        {...unitSearch}
                         id={fieldId(p("unit"))}
                         aria-label={`Component ${i + 1} units`}
                         aria-invalid={unitError ? true : undefined}
                         aria-describedby={unitError ? `${fieldId(p("unit"))}-error` : undefined}
                         value={r.unit ?? ""}
-                        onChange={(e) => update(i, { unit: (e.target.value || null) as Unit | null })}
-                        className={`${input} ${r.unit ? "" : "text-slate-500"}`}
-                      >
-                        <option value="">Choose…</option>
-                        {UNITS.map((u) => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </select>
+                        onChange={(unit) => update(i, withUnit(r, unit as Unit))}
+                        placeholder="Choose…"
+                        required
+                      />
                       {unitError && <div className="mt-1.5"><InlineMessage id={`${fieldId(p("unit"))}-error`} size="xs" tone="danger">{unitError}</InlineMessage></div>}
                     </td>
                     <td className="px-2 py-2">
@@ -154,18 +155,16 @@ export function TestProductDetails({ value, onChange, errors, upload }: SectionP
               Set unit for selected
               <span className="ml-1 tabular-nums text-slate-500">({selected.length})</span>
             </label>
-            <select
-              id="bulk-unit"
-              value={bulkUnit}
-              disabled={selected.length === 0}
-              onChange={(e) => setBulkUnit(e.target.value as Unit | "")}
-              className={`${input} w-36 disabled:bg-slate-50 disabled:text-slate-400`}
-            >
-              <option value="">Units…</option>
-              {UNITS.map((u) => (
-                <option key={u} value={u}>{u}</option>
-              ))}
-            </select>
+            <div className="w-40">
+              <TypeableSelect
+                {...unitSearch}
+                id="bulk-unit"
+                value={bulkUnit}
+                disabled={selected.length === 0}
+                onChange={(unit) => setBulkUnit(unit as Unit)}
+                placeholder="Units…"
+              />
+            </div>
             <Button onClick={applyUnit} disabled={selected.length === 0 || !bulkUnit}>Apply</Button>
           </div>
         </div>

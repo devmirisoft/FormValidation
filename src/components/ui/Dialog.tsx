@@ -21,8 +21,8 @@ export function Dialog({
   title: string;
   description?: ReactNode;
   children?: ReactNode;
-  /** Buttons, right-aligned in the footer. */
-  actions: ReactNode;
+  /** Buttons, right-aligned in the footer. Leave out when the content is a form with its own. */
+  actions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -57,8 +57,8 @@ export function Dialog({
           <X {...iconProps} />
         </button>
       </div>
-      {children && <div className="max-h-[60vh] overflow-y-auto px-6 pt-4">{children}</div>}
-      <div className="flex flex-wrap justify-end gap-2 px-6 pt-5 pb-5">{actions}</div>
+      {children && <div className={`overflow-y-auto px-6 ${actions ? "max-h-[60vh] pt-4" : "mt-4 max-h-[75vh] border-t border-slate-200 pt-5"}`}>{children}</div>}
+      {actions && <div className="flex flex-wrap justify-end gap-2 px-6 pt-5 pb-5">{actions}</div>}
     </dialog>
   );
 }
