@@ -198,7 +198,6 @@ const UNIT_LIST = [
   ["Hz", ""],
   ["tablets/hr", ""],
   ["vials/min", ""],
-  ["No unit", "pH, refractive index, specific gravity, resolution, tailing factor"],
   ["q.s. to 1 liter", "as much as needed"],
   ["q.s. to 1 mL", "as much as needed"],
 ] as const;
