@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ClipboardList, Download, Eye, Flag, History, Pencil, Plus, Printer, SearchX } from "lucide-react";
+import { Ban, ClipboardList, Download, Eye, Flag, History, Pencil, Plus, Printer, SearchX } from "lucide-react";
 import { PageTransition } from "@/src/components/ui/PageTransition";
 import { Badge } from "@/src/components/ui/Badge";
 import { buttonClass } from "@/src/components/ui/Button";
@@ -79,12 +79,20 @@ async function ProjectsPage({ searchParams }: { searchParams: PageProps<"/projec
                 : "All filter validation requests."}
           </p>
         </div>
-        {canCreate && (
-          <Link href="/fillForm" className={buttonClass("primary")}>
-            <Plus {...iconProps} />
-            New request
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {filters.status !== "CANCELLED" && (
+            <Link href="/projects?status=CANCELLED" className={buttonClass("ghost")}>
+              <Ban {...iconProps} />
+              View cancelled
+            </Link>
+          )}
+          {canCreate && (
+            <Link href="/fillForm" className={buttonClass("primary")}>
+              <Plus {...iconProps} />
+              New request
+            </Link>
+          )}
+        </div>
       </div>
 
       <FiltersProvider basePath="/projects" values={Object.fromEntries(FILTER_KEYS.map((k) => [k, filters[k]]))} keep={{ sort: filters.sort, dir: filters.dir, filtered: "1" }}>

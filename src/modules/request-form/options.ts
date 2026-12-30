@@ -256,13 +256,14 @@ export const REQUEST_STATUS_TONES: Record<RequestStatus, "neutral" | "success" |
 export const STAGE_LABELS: Record<ProjectStage, string> = { ...OPEN_STAGE_LABELS, CANCELLED: "Cancelled" };
 export const PROJECT_STAGES = Object.keys(STAGE_LABELS) as ProjectStage[];
 
-export type RevisionState = "DRAFT" | "PENDING" | "CURRENT" | "REJECTED" | "SUPERSEDED";
+export type RevisionState = "DRAFT" | "PENDING" | "CURRENT" | "REJECTED" | "SUPERSEDED" | "CANCELLED";
 export const REVISION_STATE_LABELS: Record<RevisionState, string> = {
   DRAFT: "Draft",
   PENDING: "Pending approval",
   CURRENT: "Current",
   REJECTED: "Rejected",
   SUPERSEDED: "Superseded",
+  CANCELLED: "Cancelled",
 };
 
 /** Where a revision stands, from its own timestamps and the form it belongs to. */
@@ -271,6 +272,8 @@ export function revisionState(
   form: { currentRevisionId: string | null; status: RequestStatus },
   isLatest: boolean,
 ): RevisionState {
+  // Cancelled while being drafted or waiting for approval. Checked first: a cancelled draft isn't editable.
+  if (isLatest && form.status === "CANCELLED" && form.currentRevisionId !== rev.id) return "CANCELLED";
   if (!rev.submittedAt) return "DRAFT";
   if (rev.rejectedAt) return "REJECTED";
   if (form.currentRevisionId === rev.id) return "CURRENT";

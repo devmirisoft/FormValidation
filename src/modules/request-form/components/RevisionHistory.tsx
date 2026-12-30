@@ -21,9 +21,10 @@ const TONES: Record<RevisionState, "neutral" | "success" | "warning" | "danger">
   CURRENT: "success",
   REJECTED: "danger",
   SUPERSEDED: "neutral",
+  CANCELLED: "neutral",
 };
 
-const REVISION_ICONS = { DRAFT: FilePenLine, PENDING: Clock, CURRENT: CircleCheck, REJECTED: X, SUPERSEDED: History };
+const REVISION_ICONS = { DRAFT: FilePenLine, PENDING: Clock, CURRENT: CircleCheck, REJECTED: X, SUPERSEDED: History, CANCELLED: Ban };
 const REQUEST_ICONS = { DRAFT: FilePenLine, SUBMITTED: FileCheck, AWAITING_SIGNATURES: Mail, SIGNED: CircleCheck, REVISION_PENDING_APPROVAL: Clock, CANCELLED: Ban };
 
 export function RevisionBadge({ state }: { state: RevisionState }) {

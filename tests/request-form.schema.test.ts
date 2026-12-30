@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { searchOptions } from "../src/components/ui/TypeableSelect";
-import { PORE_SIZES, UNITS, UNIT_OPTIONS, isPastCancelling, isRecommendedPoreSize, type Study } from "../src/modules/request-form/options";
+import { PORE_SIZES, UNITS, UNIT_OPTIONS, isPastCancelling, isRecommendedPoreSize, revisionState, type Study } from "../src/modules/request-form/options";
 import { draftSchema, issuesToErrors, readDraft, sectionOf, submitSchema } from "../src/modules/request-form/schema";
 
 const valid = {
@@ -194,4 +194,13 @@ test("a request can be cancelled only until the QC Head approves it", () => {
   assert.equal(isPastCancelling(none, { qcApprovedAt: at, rejectedAt: null }), true); // with the admin
   assert.equal(isPastCancelling(none, { qcApprovedAt: at, rejectedAt: at }), false); // the admin rejected it
   assert.equal(isPastCancelling({ currentRevisionId: "r0" }, { qcApprovedAt: null, rejectedAt: null }), true); // R1 being revised
+});
+
+test("the revision a request was cancelled on reads as cancelled", () => {
+  const at = new Date();
+  const form = { currentRevisionId: null, status: "CANCELLED" } as const;
+  assert.equal(revisionState({ id: "r0", submittedAt: at, rejectedAt: null }, form, true), "CANCELLED"); // was pending
+  assert.equal(revisionState({ id: "r0", submittedAt: null, rejectedAt: null }, form, true), "CANCELLED"); // was a draft
+  assert.equal(revisionState({ id: "r0", submittedAt: at, rejectedAt: at }, form, false), "REJECTED"); // earlier history stays
+  assert.equal(revisionState({ id: "r0", submittedAt: at, rejectedAt: null }, { ...form, currentRevisionId: "r0" }, true), "CURRENT");
 });

@@ -140,4 +140,20 @@ test("requests and customer changes need the QC Head, then an admin", { timeout:
   f = await form(rejected.id);
   assert.equal(f.status, "REVISION_PENDING_APPROVAL");
   assert.equal(f.revisions[1].qcApprovedAt, null, "starts again with the QC Head");
+
+  // Cancelled before the QC Head approves: everyone can still find and open it, and nobody can change it.
+  await cancel.click();
+  const lateDialog = admin.getByRole("dialog", { name: "Cancel OFV-9002?" });
+  await lateDialog.getByLabel("Reason").fill("Study dropped");
+  await lateDialog.getByRole("button", { name: "Cancel request" }).click();
+  await admin.getByText("This request was cancelled: Study dropped").waitFor();
+  for (const page of [admin, qc, staff]) {
+    await page.goto(`${origin}/projects`);
+    await page.getByRole("link", { name: "View cancelled" }).click();
+    await page.getByRole("link", { name: "OFV-9002" }).first().click();
+    await page.getByText("This request was cancelled: Study dropped").waitFor();
+    assert.equal(await page.getByText("Superseded").count(), 0);
+    await page.getByText("Name of the organization").first().waitFor();
+    assert.equal(await page.getByRole("button", { name: /Cancel request|Approve|Revise/ }).count(), 0);
+  }
 });
