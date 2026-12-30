@@ -278,6 +278,15 @@ export function revisionState(
   return "SUPERSEDED";
 }
 
+/**
+ * Nobody, admins included, can cancel a request once the QC Head has approved it. An approval the admin step then
+ * rejected doesn't count: the form is back to a draft. Later revisions don't reopen it, as one is already in effect.
+ */
+export const isPastCancelling = (
+  form: { currentRevisionId: string | null },
+  latest: { qcApprovedAt: Date | null; rejectedAt: Date | null },
+): boolean => !!form.currentRevisionId || (!!latest.qcApprovedAt && !latest.rejectedAt);
+
 export const revisionLabel = (n: number) => `R${n}`;
 
 /** 150 → "2 h 30 min". */

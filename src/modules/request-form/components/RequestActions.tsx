@@ -107,7 +107,7 @@ export function CancelRequestButton({ projectId, number, triggerClass }: { proje
       variant="destructive"
       triggerClass={triggerClass}
       title={`Cancel ${number}?`}
-      description="The request and its project stop here. Nothing is deleted: every revision stays viewable. Signing links stop working."
+      description="The request and its project stop here. Nothing is deleted: every revision stays viewable."
       fieldLabel="Reason"
       fieldKey="reason"
       confirmLabel="Cancel request"

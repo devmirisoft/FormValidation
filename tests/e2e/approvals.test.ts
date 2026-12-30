@@ -71,6 +71,10 @@ test("requests and customer changes need the QC Head, then an admin", { timeout:
   await admin.goto(origin + reviewHref);
   await admin.getByText("waiting for approval by the QC Head").waitFor();
   assert.equal(await admin.getByRole("button", { name: "Approve R0" }).count(), 0);
+  const cancel = admin.getByRole("button", { name: "Cancel request" });
+  await cancel.click(); // allowed until the QC Head approves; left open to submit too late below
+  const cancelDialog = admin.getByRole("dialog", { name: "Cancel OFV-9001?" });
+  await cancelDialog.getByLabel("Reason").fill("Changed our mind");
   assert.equal(await staff.getByRole("link", { name: "Approvals" }).count(), 0);
   await staff.goto(origin + reviewHref);
   await staff.getByText("waiting for approval by the QC Head").waitFor();
@@ -88,6 +92,14 @@ test("requests and customer changes need the QC Head, then an admin", { timeout:
   assert.ok(f.revisions[0].qcApprovedAt && !f.revisions[0].approvedAt);
   assert.equal(f.revisions[0].signatories.length, 0);
   assert.ok(await db.notification.count({ where: { href: reviewHref, user: { role: "ADMIN" } } }) >= 1);
+
+  // Once the QC Head has approved, not even the admin who filled the form can cancel: refused on the server, then hidden.
+  await cancelDialog.getByRole("button", { name: "Cancel request" }).click();
+  await cancelDialog.getByText("This request has been approved, so it can't be cancelled.").waitFor();
+  assert.equal((await form(approved.id)).status, "REVISION_PENDING_APPROVAL");
+  await admin.goto(origin + reviewHref);
+  await admin.getByText("needs your approval").waitFor();
+  assert.equal(await cancel.count(), 0);
 
   await qc.goto(`${origin}/projects/${rejected.id}/request?rev=0`);
   await qc.getByRole("button", { name: "Reject", exact: true }).click();
@@ -118,6 +130,7 @@ test("requests and customer changes need the QC Head, then an admin", { timeout:
   assert.equal(f.status, "AWAITING_SIGNATURES");
   assert.equal(f.currentRevisionId, f.revisions[0].id);
   assert.ok(f.revisions[0].signatories.length > 0, "signing starts after both approvals");
+  assert.equal(await cancel.count(), 0);
 
   // The rejected request can be corrected and sent round again.
   await admin.goto(`${origin}/fillForm/${rejected.id}`);

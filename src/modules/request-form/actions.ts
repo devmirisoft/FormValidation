@@ -14,7 +14,7 @@ import { customerScopeWhere } from "@/src/lib/scope";
 import { newStorageKey, sniffMime, storage, type AllowedMime } from "@/src/lib/storage";
 
 import { nextProjectNumber } from "./numbering";
-import { MEMBRANE_TYPES, SCHEMA_VERSION, UPLOAD_KINDS, maxUploadBytes, revisionLabel, type UploadKind } from "./options";
+import { MEMBRANE_TYPES, SCHEMA_VERSION, UPLOAD_KINDS, isPastCancelling, maxUploadBytes, revisionLabel, type UploadKind } from "./options";
 import { customerSelect, getProject, listMembraneOptions, projectScopeWhere, toSnapshot, type SessionUser } from "./queries";
 import {
   customOptionSchema,
@@ -545,7 +545,7 @@ export async function rejectRevision(raw: unknown): Promise<ActionResult> {
 
 // ─── Cancel & signatures ─────────────────────────────────────────────────────
 
-/** Cancels the request and the project. Nothing is deleted; every revision stays viewable. */
+/** Cancels the request and the project, until the QC Head approves it. Nothing is deleted; every revision stays viewable. */
 export async function cancelRequest(raw: unknown): Promise<ActionResult> {
   const { user, ctx } = await session();
   const input = revisionInput.safeParse(raw);
@@ -562,11 +562,13 @@ export async function cancelRequest(raw: unknown): Promise<ActionResult> {
       if (!current || current.status === "CANCELLED" || current.stage === "LOCKED" || current.customerId !== project.customerId) {
         throw new ActionError("This request can no longer be cancelled.");
       }
+      // Read under the lock, so an approval made since the page loaded still blocks this.
+      const rev = await tx.requestRevision.findFirstOrThrow({
+        where: { requestFormId: project.form.id }, orderBy: { revisionNo: "desc" }, select: { id: true, qcApprovedAt: true, rejectedAt: true },
+      });
+      if (isPastCancelling(current, rev)) throw new ActionError("This request has been approved, so it can't be cancelled.");
       await tx.requestForm.update({ where: { id: project.form.id }, data: { status: "CANCELLED" } });
       if (current.status === "REVISION_PENDING_APPROVAL") {
-        const rev = await tx.requestRevision.findFirstOrThrow({
-          where: { requestFormId: project.form.id }, orderBy: { revisionNo: "desc" }, select: { id: true },
-        });
         await tx.pendingChange.updateMany({
           where: { entity: "RequestRevision", entityId: rev.id, status: "PENDING" },
           data: { status: "REJECTED", reviewedById: user.id, reviewedAt: new Date(), reviewNote: input.data.reason },
@@ -575,7 +577,7 @@ export async function cancelRequest(raw: unknown): Promise<ActionResult> {
       await tx.project.update({ where: { id: project.id }, data: { stage: "CANCELLED", cancelledReason: input.data.reason } });
       await audit(tx, ctx, "REQUEST_CANCELLED", project.id, { reason: input.data.reason, from: current.status });
     });
-    return { ok: true as const, message: "Request cancelled. Signing links no longer work." };
+    return { ok: true as const, message: "Request cancelled." };
   });
   if (result.ok) refresh(project.id);
   return result;

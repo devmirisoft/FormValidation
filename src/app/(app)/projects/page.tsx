@@ -21,6 +21,7 @@ import {
   PROJECT_STAGES,
   REQUEST_STATUSES,
   REQUEST_STATUS_LABELS,
+  isPastCancelling,
   revisionLabel,
   STAGE_LABELS,
   type FilterType,
@@ -152,7 +153,7 @@ function RequestRowActions({ row, canEdit }: { row: RequestRow; canEdit: boolean
       <Link href={`${base}/revisions`} className={menuItem}><History {...iconProps} /> View revision history</Link>
       <Link href={`${base}/print?rev=${revision}`} className={menuItem}><Printer {...iconProps} /> Print</Link>
       <a href={`/api/projects/${row.id}/request/pdf?rev=${revision}`} className={menuItem}><Download {...iconProps} /> Download PDF</a>
-      {editable && <CancelRequestButton projectId={row.id} number={row.number} triggerClass={menuItemDanger} />}
+      {editable && !isPastCancelling(form, latest) && <CancelRequestButton projectId={row.id} number={row.number} triggerClass={menuItemDanger} />}
     </RowMenu>
   );
 }

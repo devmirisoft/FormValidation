@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { searchOptions } from "../src/components/ui/TypeableSelect";
-import { PORE_SIZES, UNITS, UNIT_OPTIONS, isRecommendedPoreSize, type Study } from "../src/modules/request-form/options";
+import { PORE_SIZES, UNITS, UNIT_OPTIONS, isPastCancelling, isRecommendedPoreSize, type Study } from "../src/modules/request-form/options";
 import { draftSchema, issuesToErrors, readDraft, sectionOf, submitSchema } from "../src/modules/request-form/schema";
 
 const valid = {
@@ -185,4 +185,13 @@ test("units are found by name or plain typing, exact ones first", () => {
   assert.equal(find("n")[0], "N");
   assert.deepEqual(find("g").slice(0, 1), ["g"]);
   assert.deepEqual(find("hardness"), ["N (newton)", "kp", "kgf"]);
+});
+
+test("a request can be cancelled only until the QC Head approves it", () => {
+  const at = new Date();
+  const none = { currentRevisionId: null };
+  assert.equal(isPastCancelling(none, { qcApprovedAt: null, rejectedAt: null }), false); // draft, or with the QC Head
+  assert.equal(isPastCancelling(none, { qcApprovedAt: at, rejectedAt: null }), true); // with the admin
+  assert.equal(isPastCancelling(none, { qcApprovedAt: at, rejectedAt: at }), false); // the admin rejected it
+  assert.equal(isPastCancelling({ currentRevisionId: "r0" }, { qcApprovedAt: null, rejectedAt: null }), true); // R1 being revised
 });

@@ -209,8 +209,9 @@ export async function listProjects(user: ScopeUser, f: ProjectFilters) {
         customer: { select: { name: true } },
         requestForm: { select: {
           status: true,
+          currentRevisionId: true,
           currentRevision: { select: { revisionNo: true } },
-          revisions: { take: 1, orderBy: { revisionNo: "desc" }, select: { revisionNo: true, submittedAt: true } },
+          revisions: { take: 1, orderBy: { revisionNo: "desc" }, select: { revisionNo: true, submittedAt: true, qcApprovedAt: true, rejectedAt: true } },
         } },
       },
     }),

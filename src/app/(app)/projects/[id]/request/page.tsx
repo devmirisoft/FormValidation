@@ -14,7 +14,7 @@ import { CancelRequestButton, ResendLinkButton, ReviseButton, RevisionDecision }
 import { RequestView } from "@/src/modules/request-form/components/RequestView";
 import { RevisionBadge } from "@/src/modules/request-form/components/RevisionHistory";
 import { SectionNav } from "@/src/modules/request-form/components/SectionNav";
-import { revisionLabel, revisionState } from "@/src/modules/request-form/options";
+import { isPastCancelling, revisionLabel, revisionState } from "@/src/modules/request-form/options";
 import { loadProject, toSnapshot } from "@/src/modules/request-form/queries";
 import { isSigningOpen } from "@/src/modules/request-form/signing";
 import { readDraft } from "@/src/modules/request-form/schema";
@@ -84,7 +84,7 @@ async function RequestPage({ params, searchParams }: Pick<PageProps<"/projects/[
           </Link>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          {canEdit && project.stage !== "LOCKED" && <CancelRequestButton projectId={project.id} number={project.number} />}
+          {canEdit && !isPastCancelling(form, latest) && <CancelRequestButton projectId={project.id} number={project.number} />}
           <Link href={`${base}/print${revQuery}`} className={buttonClass("ghost")}>
             <Printer {...iconProps} /> Print
           </Link>
